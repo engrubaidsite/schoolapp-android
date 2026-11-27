@@ -9,6 +9,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
+import android.view.WindowManager;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -90,6 +92,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+
+    @Override
     protected void onActivityResult(int rq, int rs, Intent d) {
         super.onActivityResult(rq, rs, d);
         if (rq == REQ_FILE && fileCb != null) {
@@ -122,6 +130,43 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public boolean isApp() { return true; }
+
+        @JavascriptInterface
+        public boolean autoReady() { return AutoSendService.isEnabled(MainActivity.this); }
+
+        @JavascriptInterface
+        public void armAuto(long ms) { AutoSendService.arm(ms); }
+
+        @JavascriptInterface
+        public void disarm() { AutoSendService.disarm(); }
+
+        @JavascriptInterface
+        public String lastResult() { return AutoSendService.takeResult(); }
+
+        @JavascriptInterface
+        public void keepScreenOn(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+
+        @JavascriptInterface
+        public void openAccessibility() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                catch (Exception e) { toast("Open Settings > Accessibility"); }
+            });
+        }
+
+        @JavascriptInterface
+        public void openAppInfo() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) { toast("Open Settings > Apps > SchoolApp"); }
+            });
+        }
 
         @JavascriptInterface
         public void saveFile(String b64, String name, String mime) {

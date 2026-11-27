@@ -159,11 +159,11 @@ function sendMessage(st, e) {
   else window.open(`https://wa.me/${num}?text=${encodeURIComponent(buildMessage(st, e))}`, '_blank');
   return true;
 }
-async function sendPDF(st, e) {
+async function sendPDF(st, e, caption) {
   toast('Preparing PDF…');
   const blob = await makePDFBlob(st, e), name = pdfName(st, e), file = new File([blob], name, { type: 'application/pdf' });
   markSent(e, 'p');
-  if (IS_APP) { window.AndroidBridge.sendPdf(await blobToB64(blob), name, waNum(st.fatherContact), buildMessage(st, e)); return; }
+  if (IS_APP) { window.AndroidBridge.sendPdf(await blobToB64(blob), name, waNum(st.fatherContact), caption == null ? buildMessage(st, e) : caption); return; }
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], text: buildMessage(st, e), title: name }); return; }
     catch (err) { if (err && err.name === 'AbortError') return; }

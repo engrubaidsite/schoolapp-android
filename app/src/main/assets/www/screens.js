@@ -333,69 +333,128 @@ ACT.sPdf = async b => { await sendPDF(S(b.dataset.sid), D.entries.find(e => e.id
 ACT.sPrev = b => previewMsg(S(b.dataset.sid), D.entries.find(e => e.id === b.dataset.eid));
 /* ---------- BULK SEND (whole class) ---------- */
 let BTIMER = null, BCD = 0;
+const AUTO_OK = () => IS_APP && typeof AndroidBridge.autoReady === 'function' && AndroidBridge.autoReady();
+const AB = (fn, ...a) => { try { if (IS_APP && typeof AndroidBridge[fn] === 'function') return AndroidBridge[fn](...a); } catch (e) { } return ''; };
 function classRows() {
   const [sc, c] = SC.cls.split('-'), g = groupsFor(sc, c, [SC.type])[SC.gi];
   return g ? classStudents(sc, c).map(s => ({ s, e: D.entries.find(x => x.sid === s.id && sameGroup(x, g)) })).filter(r => r.e) : [];
 }
-ACT.bulkAsk = () => {
+ACT.bulkAsk = async () => {
   const rows = classRows(), withN = rows.filter(r => waNum(r.s.fatherContact)), noN = rows.length - withN.length;
+  if (!withN.length) return toast('No parent in this list has a WhatsApp number', 'err');
+  if (IS_APP && typeof AndroidBridge.autoReady === 'function') {
+    if (!AUTO_OK()) return autoSetup();
+    const mode = D.settings.bulkMode || 'pdf', key = mode === 'pdf' ? 'p' : 'm';
+    let q = withN.filter(r => !D.sent[r.e.id + ':' + key]);
+    if (!q.length) { if (!await ask('All parents in this list were already sent. Send to everyone again?', 'Send again', false)) return; q = withN; }
+    if (noN) toast(`${noN} skipped – no WhatsApp number`);
+    D.bulk = { q: q.map(r => ({ sid: r.s.id, eid: r.e.id })), i: 0, step: 0, mode, auto: true, waiting: false, paused: false, ok: 0, fail: [], label: ckShort(SC.cls) + ' · ' + ET[SC.type].label };
+    save(); AB('keepScreenOn', true); bulkCount(3); return;
+  }
+  semiSheet(withN, noN);
+};
+function autoSetup() {
+  sheet(`<h3>🤖 Turn on Auto-Send (one time only)</h3>
+  <p class="hint" style="margin:0 0 8px">Android needs your permission once so SchoolApp can press WhatsApp's <b>Send</b> button for you.</p>
+  <div class="howto"><b>1.</b> Tap <b>Open Accessibility</b> below.<br><b>2.</b> Find <b>SchoolApp Auto-Send</b> (it may be inside “Downloaded apps” or “Installed apps”) and turn it <b>ON</b> → Allow.<br>
+  <b>3.</b> If Android says <i>“Restricted setting”</i>: tap <b>Open App info</b> below → ⋮ (top-right) → <b>Allow restricted settings</b>, then do step 1–2 again.<br><b>4.</b> Come back and tap <b>Send to ALL parents</b>. From now on that's the only tap.</div>
+  <button class="btn full" id="asAcc">⚙️ Open Accessibility</button><button class="btn ghost full" id="asInfo">ℹ️ Open App info</button>
+  <button class="btn ghost full" id="asSemi">Send with one tap per parent instead</button>
+  <p class="hint">Auto-Send works only while SchoolApp is sending results, and only presses WhatsApp's Send button. SchoolApp waits a few seconds between parents, because WhatsApp may limit numbers that send very fast.</p>`, o => {
+    $('#asAcc', o).onclick = () => AB('openAccessibility');
+    $('#asInfo', o).onclick = () => AB('openAppInfo');
+    $('#asSemi', o).onclick = () => { closeSheet(); const rows = classRows(), w = rows.filter(r => waNum(r.s.fatherContact)); semiSheet(w, rows.length - w.length); };
+  });
+}
+function semiSheet(withN, noN) {
   const sentM = withN.filter(r => D.sent[r.e.id + ':m']).length, sentP = withN.filter(r => D.sent[r.e.id + ':p']).length;
   sheet(`<h3>🚀 Send to all parents</h3>
   <p class="hint" style="margin:0 0 10px">${withN.length} parents have a WhatsApp number${noN ? ` · <b class="red">${noN} skipped (no number)</b>` : ''}.</p>
-  <label class="opt"><input type="radio" name="bm" value="pdf" checked><div><b>📄 PDF result card + message</b><small>Best – parent gets the designed card and the text</small></div></label>
+  <label class="opt"><input type="radio" name="bm" value="pdf" checked><div><b>📄 PDF result card + message</b><small>Parent gets the designed card and the text</small></div></label>
   <label class="opt"><input type="radio" name="bm" value="m"><div><b>💬 Message only</b><small>Fastest – text result only</small></div></label>
   ${sentM || sentP ? `<label class="opt"><input type="checkbox" id="bSkip" checked><div><b>Skip parents already sent</b><small>${sentP} PDFs · ${sentM} messages already sent</small></div></label>` : ''}
-  <div class="howto"><b>How it works</b><br>1. WhatsApp opens on the parent's chat with everything ready.<br>2. Tap <b>Send ➤</b>, then press <b>Back</b> to return to SchoolApp.<br>3. The next parent opens automatically after 3 seconds.<br>You can Pause, Skip or Stop at any time.</div>
+  <div class="howto"><b>How it works</b><br>1. WhatsApp opens on the parent's chat with everything ready.<br>2. Tap <b>Send ➤</b>, then press <b>Back</b>.<br>3. The next parent opens automatically after 3 seconds.</div>
   <div class="row gap"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn gold grow" id="bGo">Start ▶</button></div>`, o => {
     $('#bGo', o).onclick = () => {
       const mode = $('input[name=bm]:checked', o).value, skip = $('#bSkip', o) ? $('#bSkip', o).checked : false;
       const q = withN.filter(r => !skip || !D.sent[r.e.id + ':' + (mode === 'pdf' ? 'p' : 'm')]);
       closeSheet(); if (!q.length) return toast('Everyone is already sent ✔');
-      D.bulk = { q: q.map(r => ({ sid: r.s.id, eid: r.e.id })), i: 0, mode, waiting: false, paused: false, label: ckShort(SC.cls) + ' · ' + ET[SC.type].label };
+      D.bulk = { q: q.map(r => ({ sid: r.s.id, eid: r.e.id })), i: 0, step: 0, mode, auto: false, waiting: false, paused: false, ok: 0, fail: [], label: ckShort(SC.cls) + ' · ' + ET[SC.type].label };
       save(); bulkOpen();
     };
   });
-};
+}
+function bulkCount(n) {
+  clearInterval(BTIMER); BCD = n; bulkBar('count');
+  BTIMER = setInterval(() => { BCD--; if (BCD <= 0) { clearInterval(BTIMER); bulkOpen(); } else bulkBar('count'); }, 1000);
+}
 async function bulkOpen() {
   clearInterval(BTIMER); const b = D.bulk; if (!b) return;
-  while (b.i < b.q.length) { const it = b.q[b.i], st = S(it.sid), e = D.entries.find(x => x.id === it.eid); if (st && e && waNum(st.fatherContact)) break; b.i++; }
+  while (b.i < b.q.length) { const it = b.q[b.i], st = S(it.sid), e = D.entries.find(x => x.id === it.eid); if (st && e && waNum(st.fatherContact)) break; b.i++; b.step = 0; }
   if (b.i >= b.q.length) return bulkFinish();
   const it = b.q[b.i], st = S(it.sid), e = D.entries.find(x => x.id === it.eid);
   b.waiting = true; b.paused = false; save(); bulkBar('wait');
-  if (b.mode === 'pdf') await sendPDF(st, e); else sendMessage(st, e);
+  if (b.auto) {
+    AB('armAuto', 30000);
+    if (b.mode === 'pdf' && b.step === 1) await sendPDF(st, e, `📄 ${ET[e.type].label} result card – ${st.name}`);
+    else sendMessage(st, e);
+  } else if (b.mode === 'pdf') await sendPDF(st, e); else sendMessage(st, e);
 }
 function bulkBack() {
   const b = D.bulk; if (!b || !b.waiting) return;
-  b.waiting = false; b.i++; save();
-  if (/^#\/send/.test(location.hash) && !$('#sheet')) { const y = window.scrollY; route(); window.scrollTo(0, y); }
+  b.waiting = false; const it = b.q[b.i];
+  if (b.auto) {
+    const res = AB('lastResult') || 'fail'; AB('disarm');
+    const key = b.mode === 'pdf' && b.step === 1 ? 'p' : 'm';
+    if (res !== 'ok') { delete D.sent[it.eid + ':' + key]; if (!b.fail.includes(it.sid)) b.fail.push(it.sid); b.step = 0; b.i++; }
+    else if (b.mode === 'pdf' && b.step === 0) { b.step = 1; save(); refreshSend(); return b.paused ? bulkBar('pause') : bulkCount(2); }
+    else { b.ok++; b.step = 0; b.i++; }
+  } else b.i++;
+  save(); refreshSend();
   if (b.i >= b.q.length) return bulkFinish();
   if (b.paused) return bulkBar('pause');
-  BCD = 3; bulkBar('count'); clearInterval(BTIMER);
-  BTIMER = setInterval(() => { BCD--; if (BCD <= 0) { clearInterval(BTIMER); bulkOpen(); } else bulkBar('count'); }, 1000);
+  bulkCount(b.auto ? 5 + Math.floor(Math.random() * 5) : 3);
 }
+function refreshSend() { if (/^#\/send/.test(location.hash) && !$('#sheet')) { const y = window.scrollY; route(); window.scrollTo(0, y); } }
 function bulkFinish() {
-  clearInterval(BTIMER); const b = D.bulk; const n = b ? b.q.length : 0; D.bulk = null; save(); bulkBar();
-  route(); sheet(`<div class="center"><div style="font-size:60px">🎉</div><h3>All done!</h3><p class="hint">WhatsApp was opened for ${n} parent${n === 1 ? '' : 's'}.<br>Green ticks in the list show who was sent.</p><button class="btn full" onclick="closeSheet()">OK</button></div>`);
+  clearInterval(BTIMER); const b = D.bulk; D.bulk = null; save(); bulkBar(); AB('keepScreenOn', false); AB('disarm'); route();
+  const tt = $('#toast'); if (tt) tt.className = '';
+  if (!b) return;
+  const n = b.q.length, failed = (b.fail || []).map(id => S(id)).filter(Boolean);
+  sheet(`<div class="center"><div style="font-size:60px">${failed.length ? '📬' : '🎉'}</div><h3>${b.auto ? `Sent to ${b.ok} of ${n} parents` : 'All done!'}</h3>
+  ${b.auto ? '' : `<p class="hint">WhatsApp was opened for ${n} parent${n === 1 ? '' : 's'}.</p>`}
+  ${failed.length ? `<div class="howto" style="text-align:left"><b>⚠ Not sent (${failed.length}):</b><br>${failed.map(s => '• ' + esc(s.name) + ' – ' + esc(s.fatherContact)).join('<br>')}<br><small>Number not on WhatsApp, or WhatsApp's Send button wasn't found. Tap <b>Send to ALL parents</b> again to retry only these.</small></div>` : ''}
+  <button class="btn full" onclick="closeSheet()">OK</button></div>`);
 }
 function bulkBar(state) {
   let el = $('#bulkbar'); const b = D.bulk;
   if (!b) { if (el) el.remove(); document.body.classList.remove('hasbulk'); return; }
   if (!el) { el = document.createElement('div'); el.id = 'bulkbar'; document.body.appendChild(el); }
   document.body.classList.add('hasbulk');
-  const n = b.q.length, i = Math.min(b.i, n - 1), cur = S(b.q[i].sid), nm = cur ? cur.name : '?', pct = Math.round(b.i / n * 100);
+  const n = b.q.length, i = Math.min(b.i, n - 1), cur = S(b.q[i].sid), nm = cur ? esc(cur.name) : '?', pct = Math.round(b.i / n * 100);
+  const what = b.mode === 'pdf' ? (b.step === 1 ? 'PDF card' : 'message') : 'message';
   let msg, btns;
-  if (state === 'count') { msg = `✅ Back from WhatsApp. Next: <b>${esc(nm)}</b> (${b.i + 1}/${n}) opens in <b>${BCD}</b>…`; btns = `<button class="bsec" data-act="bPause">⏸ Pause</button><button class="bsec" data-act="bAgain">↺ Resend last</button><button class="bsec" data-act="bSkip">⏭ Skip</button><button class="bstop" data-act="bStop">⏹</button>`; }
-  else if (state === 'pause') { msg = `⏸ Paused – ${b.i} of ${n} done. Next: <b>${esc(nm)}</b>`; btns = `<button class="bgo" data-act="bGo">▶ Continue</button><button class="bsec" data-act="bAgain">↺ Resend last</button><button class="bstop" data-act="bStop">⏹ Stop</button>`; }
-  else { msg = `📲 WhatsApp opened for <b>${esc(nm)}</b> (${b.i + 1}/${n}). Tap <b>Send ➤</b>, then come back.`; btns = `<button class="bgo" data-act="bNext">Sent – next ▶</button><button class="bsec" data-act="bReopen">↺ Open again</button><button class="bstop" data-act="bStop">⏹</button>`; }
-  el.innerHTML = `<div class="bh"><b>🚀 ${esc(b.label || 'Sending')}</b><span>${b.i}/${n}</span></div><div class="bp"><i style="width:${pct}%"></i></div><div class="bt2">${msg}</div><div class="bb">${btns}</div>`;
+  if (b.auto) {
+    if (state === 'count') msg = b.i === 0 && b.step === 0 && !b.ok && !b.fail.length ? `🤖 Starting automatic sending to <b>${n}</b> parents in <b>${BCD}</b>… Please don't touch the phone.` : `✅ Done. Next: ${what} to <b>${nm}</b> (${b.i + 1}/${n}) in <b>${BCD}</b>s…`;
+    else if (state === 'pause') msg = `⏸ Paused – ${b.ok} sent. Next: <b>${nm}</b>`;
+    else msg = `🤖 Sending ${what} to <b>${nm}</b> (${b.i + 1}/${n})… please don't touch the phone.`;
+    btns = state === 'pause' ? `<button class="bgo" data-act="bGo">▶ Continue</button><button class="bstop" data-act="bStop">⏹ Stop</button>` : `<button class="bsec" data-act="bPause">⏸ Pause</button><button class="bstop" data-act="bStop">⏹ Stop</button>`;
+  } else if (state === 'count') { msg = `✅ Back from WhatsApp. Next: <b>${nm}</b> (${b.i + 1}/${n}) opens in <b>${BCD}</b>…`; btns = `<button class="bsec" data-act="bPause">⏸ Pause</button><button class="bsec" data-act="bAgain">↺ Resend last</button><button class="bsec" data-act="bSkip">⏭ Skip</button><button class="bstop" data-act="bStop">⏹</button>`; }
+  else if (state === 'pause') { msg = `⏸ Paused – ${b.i} of ${n} done. Next: <b>${nm}</b>`; btns = `<button class="bgo" data-act="bGo">▶ Continue</button><button class="bsec" data-act="bAgain">↺ Resend last</button><button class="bstop" data-act="bStop">⏹ Stop</button>`; }
+  else { msg = `📲 WhatsApp opened for <b>${nm}</b> (${b.i + 1}/${n}). Tap <b>Send ➤</b>, then come back.`; btns = `<button class="bgo" data-act="bNext">Sent – next ▶</button><button class="bsec" data-act="bReopen">↺ Open again</button><button class="bstop" data-act="bStop">⏹</button>`; }
+  el.innerHTML = `<div class="bh"><b>${b.auto ? '🤖' : '🚀'} ${esc(b.label || 'Sending')}</b><span>${b.i}/${n}</span></div><div class="bp"><i style="width:${pct}%"></i></div><div class="bt2">${msg}</div><div class="bb">${btns}</div>`;
 }
-ACT.bPause = () => { clearInterval(BTIMER); D.bulk.paused = true; save(); bulkBar('pause'); };
+ACT.bPause = () => { clearInterval(BTIMER); D.bulk.paused = true; save(); if (!D.bulk.waiting) bulkBar('pause'); else toast('Will pause after this parent'); };
 ACT.bGo = () => bulkOpen();
 ACT.bNext = () => bulkBack();
 ACT.bReopen = () => bulkOpen();
-ACT.bSkip = () => { clearInterval(BTIMER); D.bulk.i++; save(); if (D.bulk.i >= D.bulk.q.length) bulkFinish(); else bulkOpen(); };
-ACT.bAgain = () => { clearInterval(BTIMER); D.bulk.i = Math.max(0, D.bulk.i - 1); save(); bulkOpen(); };
-ACT.bStop = async () => { clearInterval(BTIMER); const paused = D.bulk.paused; D.bulk.paused = true; if (await ask(`Stop sending? ${D.bulk.i} of ${D.bulk.q.length} done.`, 'Stop')) { D.bulk = null; save(); bulkBar(); route(); } else { D.bulk.paused = paused; bulkBar(D.bulk.waiting ? 'wait' : 'pause'); } };
+ACT.bSkip = () => { clearInterval(BTIMER); D.bulk.i++; D.bulk.step = 0; save(); if (D.bulk.i >= D.bulk.q.length) bulkFinish(); else bulkOpen(); };
+ACT.bAgain = () => { clearInterval(BTIMER); D.bulk.i = Math.max(0, D.bulk.i - 1); D.bulk.step = 0; save(); bulkOpen(); };
+ACT.bStop = async () => {
+  clearInterval(BTIMER); const b = D.bulk, paused = b.paused; b.paused = true;
+  if (await ask(`Stop sending? ${b.auto ? b.ok : b.i} of ${b.q.length} done.`, 'Stop')) { D.bulk = null; save(); bulkBar(); AB('keepScreenOn', false); AB('disarm'); route(); }
+  else { b.paused = paused; if (b.waiting) bulkBar('wait'); else if (paused) bulkBar('pause'); else bulkCount(3); }
+};
 window.onAppResume = () => setTimeout(bulkBack, 500);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(bulkBack, 500); });
 
@@ -432,6 +491,8 @@ function settingsScr() {
     html: `<div class="card"><h3>Teacher</h3><div class="field"><label>Your name (shown on messages &amp; PDFs)</label><input value="${esc(st.teacher)}" data-in="sTeacher" data-chg></div>
     <div class="field"><label>Pass marks % (every subject)</label><input type="number" value="${st.pass}" data-in="sPass" data-chg></div>
     <label class="lbl">Grade scale – minimum %</label><div class="scale">${st.scale.map((g, i) => `<div><span>${g.g}</span><input type="number" value="${g.min}" data-in="sScale" data-i="${i}" data-chg></div>`).join('')}</div></div>
+    <div class="card"><h3>Send to ALL parents</h3><div class="field"><label>What to send</label><select data-in="sBulk" data-chg>${opt('pdf', '📄 Message + PDF result card', st.bulkMode || 'pdf')}${opt('m', '💬 Message only', st.bulkMode || 'pdf')}</select></div>
+    ${IS_APP ? `<div class="ir"><span>Auto-Send</span><b>${AUTO_OK() ? '<span class="okc">✅ ON</span>' : '<span class="badc">OFF</span>'}</b></div>${AUTO_OK() ? '' : '<button class="btn full" data-act="autoSet">🤖 Turn on Auto-Send</button>'}` : ''}</div>
     <div class="card"><h3>Teacher Data PIN</h3><div class="field"><label>Lock Teacher Data with a PIN (leave empty for none)</label><input type="password" inputmode="numeric" maxlength="8" value="${esc(st.pin)}" data-in="sPin" data-chg></div></div>
     <div class="card"><h3>Backup</h3><p class="hint">Your data lives on this phone. Back up regularly – especially before clearing browser data.</p>
     <button class="btn full" data-act="backup">💾 Download backup file</button><div class="field"><label>Restore from backup file</label><input type="file" accept=".json" id="restoreF" data-in="restore" data-chg></div></div>
@@ -442,6 +503,8 @@ function settingsScr() {
 INP.sTeacher = el => { D.settings.teacher = el.value.trim(); save(); toast('Saved'); };
 INP.sPass = el => { D.settings.pass = Math.max(1, Math.min(100, +el.value || 33)); save(); toast('Saved'); };
 INP.sScale = el => { D.settings.scale[+el.dataset.i].min = +el.value || 0; D.settings.scale.sort((a, b) => b.min - a.min); save(); toast('Saved'); };
+INP.sBulk = el => { D.settings.bulkMode = el.value; save(); toast('Saved'); };
+ACT.autoSet = () => autoSetup();
 INP.sPin = el => { D.settings.pin = el.value.trim(); sessionStorage.removeItem('tdok'); save(); toast(D.settings.pin ? 'PIN set' : 'PIN removed'); };
 ACT.backup = () => { D.settings.lastBackup = Date.now(); save(); download(new Blob([JSON.stringify(D)], { type: 'application/json' }), `schoolapp-backup-${todayISO()}.json`); toast('Backup downloaded'); };
 INP.restore = async el => {
