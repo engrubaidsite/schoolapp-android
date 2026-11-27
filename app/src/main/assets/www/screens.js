@@ -72,6 +72,7 @@ function classScr(p) {
   return {
     title: `${ord(c)} Class`, sub: s.short + (D.active[k] ? '' : ' · not active'), back: true, school: sc,
     html: `<div class="row gap wrap"><button class="btn grow" data-act="addStudent" data-s="${sc}" data-c="${c}">＋ Add student</button><button class="btn gold grow" data-go="#/bulk/${k}">⚡ Bulk entry (whole class)</button></div>
+    <button class="btn ghost full" data-act="importPdf" data-k="${k}">📥 Import students from board PDF</button>
     <input class="search" placeholder="🔍 Search name or roll no…" data-in="cq" value="${esc(CQ)}">
     <div id="clist">${classList(sc, c)}</div>`
   };
@@ -333,7 +334,8 @@ ACT.sPdf = async b => { await sendPDF(S(b.dataset.sid), D.entries.find(e => e.id
 ACT.sPrev = b => previewMsg(S(b.dataset.sid), D.entries.find(e => e.id === b.dataset.eid));
 /* ---------- BULK SEND (whole class) ---------- */
 let BTIMER = null, BCD = 0;
-const AUTO_OK = () => IS_APP && typeof AndroidBridge.autoReady === 'function' && AndroidBridge.autoReady();
+const HAS_AUTO = IS_APP && typeof AndroidBridge.autoReady === 'function';
+const AUTO_OK = () => HAS_AUTO && AndroidBridge.autoReady();
 const AB = (fn, ...a) => { try { if (IS_APP && typeof AndroidBridge[fn] === 'function') return AndroidBridge[fn](...a); } catch (e) { } return ''; };
 function classRows() {
   const [sc, c] = SC.cls.split('-'), g = groupsFor(sc, c, [SC.type])[SC.gi];
@@ -342,7 +344,7 @@ function classRows() {
 ACT.bulkAsk = async () => {
   const rows = classRows(), withN = rows.filter(r => waNum(r.s.fatherContact)), noN = rows.length - withN.length;
   if (!withN.length) return toast('No parent in this list has a WhatsApp number', 'err');
-  if (IS_APP && typeof AndroidBridge.autoReady === 'function') {
+  if (HAS_AUTO) {
     if (!AUTO_OK()) return autoSetup();
     const mode = D.settings.bulkMode || 'pdf', key = mode === 'pdf' ? 'p' : 'm';
     let q = withN.filter(r => !D.sent[r.e.id + ':' + key]);
@@ -492,7 +494,7 @@ function settingsScr() {
     <div class="field"><label>Pass marks % (every subject)</label><input type="number" value="${st.pass}" data-in="sPass" data-chg></div>
     <label class="lbl">Grade scale – minimum %</label><div class="scale">${st.scale.map((g, i) => `<div><span>${g.g}</span><input type="number" value="${g.min}" data-in="sScale" data-i="${i}" data-chg></div>`).join('')}</div></div>
     <div class="card"><h3>Send to ALL parents</h3><div class="field"><label>What to send</label><select data-in="sBulk" data-chg>${opt('pdf', '📄 Message + PDF result card', st.bulkMode || 'pdf')}${opt('m', '💬 Message only', st.bulkMode || 'pdf')}</select></div>
-    ${IS_APP ? `<div class="ir"><span>Auto-Send</span><b>${AUTO_OK() ? '<span class="okc">✅ ON</span>' : '<span class="badc">OFF</span>'}</b></div>${AUTO_OK() ? '' : '<button class="btn full" data-act="autoSet">🤖 Turn on Auto-Send</button>'}` : ''}</div>
+    ${HAS_AUTO ? `<div class="ir"><span>Auto-Send</span><b>${AUTO_OK() ? '<span class="okc">✅ ON</span>' : '<span class="badc">OFF</span>'}</b></div>${AUTO_OK() ? '' : '<button class="btn full" data-act="autoSet">🤖 Turn on Auto-Send</button>'}` : ''}</div>
     <div class="card"><h3>Teacher Data PIN</h3><div class="field"><label>Lock Teacher Data with a PIN (leave empty for none)</label><input type="password" inputmode="numeric" maxlength="8" value="${esc(st.pin)}" data-in="sPin" data-chg></div></div>
     <div class="card"><h3>Backup</h3><p class="hint">Your data lives on this phone. Back up regularly – especially before clearing browser data.</p>
     <button class="btn full" data-act="backup">💾 Download backup file</button><div class="field"><label>Restore from backup file</label><input type="file" accept=".json" id="restoreF" data-in="restore" data-chg></div></div>

@@ -132,39 +132,10 @@ public class MainActivity extends Activity {
         public boolean isApp() { return true; }
 
         @JavascriptInterface
-        public boolean autoReady() { return AutoSendService.isEnabled(MainActivity.this); }
-
-        @JavascriptInterface
-        public void armAuto(long ms) { AutoSendService.arm(ms); }
-
-        @JavascriptInterface
-        public void disarm() { AutoSendService.disarm(); }
-
-        @JavascriptInterface
-        public String lastResult() { return AutoSendService.takeResult(); }
-
-        @JavascriptInterface
         public void keepScreenOn(final boolean on) {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            });
-        }
-
-        @JavascriptInterface
-        public void openAccessibility() {
-            runOnUiThread(() -> {
-                try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-                catch (Exception e) { toast("Open Settings > Accessibility"); }
-            });
-        }
-
-        @JavascriptInterface
-        public void openAppInfo() {
-            runOnUiThread(() -> {
-                try {
-                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
-                } catch (Exception e) { toast("Open Settings > Apps > SchoolApp"); }
             });
         }
 

@@ -1,4 +1,0 @@
-<resources>
-    <string name="auto_send_label">SchoolApp Auto-Send</string>
-    <string name="auto_send_desc">Lets SchoolApp press WhatsApp\'s Send button for result messages when you tap \"Send to ALL parents\". It only works inside WhatsApp, only while SchoolApp is sending results, and reads or does nothing else.</string>
-</resources>
