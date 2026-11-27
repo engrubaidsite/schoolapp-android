@@ -85,3 +85,16 @@ table.grid{border-collapse:separate;border-spacing:0;font-size:13px;min-width:10
 @keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 #toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,30px);background:#14213d;color:#fff;padding:12px 20px;border-radius:24px;font-weight:600;z-index:99;opacity:0;pointer-events:none;transition:.25s;max-width:90%;text-align:center;font-size:14px}
 #toast.show{opacity:1;transform:translate(-50%,0)}#toast.err{background:var(--red)}
+
+/* bulk send */
+#bulkbar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:40;background:linear-gradient(135deg,#0B1F4B,#123a7a);color:#fff;border-radius:20px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.4);border:2px solid #F2B705;max-width:740px;margin:0 auto}
+#bulkbar .bh{display:flex;justify-content:space-between;font-size:14px}#bulkbar .bh span{background:#F2B705;color:#111;border-radius:10px;padding:1px 9px;font-weight:800}
+#bulkbar .bp{height:8px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden;margin:8px 0}#bulkbar .bp i{display:block;height:100%;background:#F2B705;transition:width .3s}
+#bulkbar .bt2{font-size:14px;line-height:1.4}#bulkbar .bb{display:flex;gap:8px;margin-top:10px}
+#bulkbar button{flex:1;border:0;border-radius:12px;padding:11px 6px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit}
+#bulkbar .bgo{background:#F2B705;color:#111;flex:2}#bulkbar .bsec{background:rgba(255,255,255,.16);color:#fff}#bulkbar .bstop{background:#D32F2F;color:#fff;flex:0 0 52px}
+body.hasbulk{padding-bottom:190px}body.hasbulk .fab{bottom:180px}
+.opt{display:flex;gap:12px;align-items:center;padding:12px;border:2px solid #dfe5ee;border-radius:14px;margin-bottom:8px;cursor:pointer}.opt input{width:22px;height:22px;flex:none;accent-color:#0E7C86}.opt small{display:block;color:var(--mut)}
+.opt:has(input:checked){border-color:var(--m);background:var(--l)}
+.howto{background:#FFF8DC;border-radius:14px;padding:12px;font-size:13px;line-height:1.6;margin:10px 0}.center{text-align:center}
+body.hasbulk #toast{bottom:205px}

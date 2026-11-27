@@ -319,7 +319,7 @@ function sendClass() {
     title: 'Whole class', sub: 'Send results to all parents', back: true, school: sc,
     html: `<div class="card"><div class="field"><label>Class (active only)</label><select data-in="scl" data-chg>${act.map(k => opt(k, ckLabel(k), SC.cls)).join('')}</select></div>
     <div class="row gap"><div class="field grow"><label>Test type</label><select data-in="sty" data-chg>${typeOpts(SC.type)}</select></div><div class="field grow"><label>Date</label><select data-in="sgi" data-chg>${gs.length ? groupOpts(gs, SC.gi) : '<option>— none saved —</option>'}</select></div></div></div>
-    ${list.length ? `<div class="row between"><b>${list.length} results</b><span class="chip">${sent}/${list.length} sent</span></div><button class="btn gold full" data-act="sendNext">▶ Send next unsent message</button>
+    ${list.length ? `<div class="row between"><b>${list.length} results</b><span class="chip">${sent}/${list.length} sent</span></div><button class="btn gold full big" data-act="bulkAsk">🚀 Send to ALL parents (${list.length})</button>
     ${list.map(({ s, e }) => { const sm = summ(e), hasN = !!waNum(s.fatherContact), m = D.sent[e.id + ':m'], pd = D.sent[e.id + ':p'];
       return `<div class="card prow"><div class="pt"><div class="av">${esc(s.roll)}</div><div class="si"><b>${esc(s.name)}</b><small>${hasN ? '📱 ' + esc(s.fatherContact) : '<span class="red">⚠ no WhatsApp number</span>'}</small></div>${badge(sm.grade)}</div>
       <div class="pt2"><small>${fmt(sm.total)}/${fmt(sm.max)} · ${sm.pct.toFixed(1)}%</small><span>${m ? '<i class="ok">💬✓</i>' : ''}${pd ? '<i class="ok">📄✓</i>' : ''}</span></div>
@@ -331,11 +331,74 @@ INP.scl = el => { SC.cls = el.value; SC.gi = 0; route(); }; INP.sty = el => { SC
 ACT.sMsg = b => sendMessage(S(b.dataset.sid), D.entries.find(e => e.id === b.dataset.eid)) && setTimeout(route, 400);
 ACT.sPdf = async b => { await sendPDF(S(b.dataset.sid), D.entries.find(e => e.id === b.dataset.eid)); route(); };
 ACT.sPrev = b => previewMsg(S(b.dataset.sid), D.entries.find(e => e.id === b.dataset.eid));
-ACT.sendNext = () => {
+/* ---------- BULK SEND (whole class) ---------- */
+let BTIMER = null, BCD = 0;
+function classRows() {
   const [sc, c] = SC.cls.split('-'), g = groupsFor(sc, c, [SC.type])[SC.gi];
-  for (const s of classStudents(sc, c)) { const e = D.entries.find(x => x.sid === s.id && sameGroup(x, g)); if (e && !D.sent[e.id + ':m'] && waNum(s.fatherContact)) { sendMessage(s, e); setTimeout(route, 500); return; } }
-  toast('All messages with a WhatsApp number are sent ✔');
+  return g ? classStudents(sc, c).map(s => ({ s, e: D.entries.find(x => x.sid === s.id && sameGroup(x, g)) })).filter(r => r.e) : [];
+}
+ACT.bulkAsk = () => {
+  const rows = classRows(), withN = rows.filter(r => waNum(r.s.fatherContact)), noN = rows.length - withN.length;
+  const sentM = withN.filter(r => D.sent[r.e.id + ':m']).length, sentP = withN.filter(r => D.sent[r.e.id + ':p']).length;
+  sheet(`<h3>🚀 Send to all parents</h3>
+  <p class="hint" style="margin:0 0 10px">${withN.length} parents have a WhatsApp number${noN ? ` · <b class="red">${noN} skipped (no number)</b>` : ''}.</p>
+  <label class="opt"><input type="radio" name="bm" value="pdf" checked><div><b>📄 PDF result card + message</b><small>Best – parent gets the designed card and the text</small></div></label>
+  <label class="opt"><input type="radio" name="bm" value="m"><div><b>💬 Message only</b><small>Fastest – text result only</small></div></label>
+  ${sentM || sentP ? `<label class="opt"><input type="checkbox" id="bSkip" checked><div><b>Skip parents already sent</b><small>${sentP} PDFs · ${sentM} messages already sent</small></div></label>` : ''}
+  <div class="howto"><b>How it works</b><br>1. WhatsApp opens on the parent's chat with everything ready.<br>2. Tap <b>Send ➤</b>, then press <b>Back</b> to return to SchoolApp.<br>3. The next parent opens automatically after 3 seconds.<br>You can Pause, Skip or Stop at any time.</div>
+  <div class="row gap"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn gold grow" id="bGo">Start ▶</button></div>`, o => {
+    $('#bGo', o).onclick = () => {
+      const mode = $('input[name=bm]:checked', o).value, skip = $('#bSkip', o) ? $('#bSkip', o).checked : false;
+      const q = withN.filter(r => !skip || !D.sent[r.e.id + ':' + (mode === 'pdf' ? 'p' : 'm')]);
+      closeSheet(); if (!q.length) return toast('Everyone is already sent ✔');
+      D.bulk = { q: q.map(r => ({ sid: r.s.id, eid: r.e.id })), i: 0, mode, waiting: false, paused: false, label: ckShort(SC.cls) + ' · ' + ET[SC.type].label };
+      save(); bulkOpen();
+    };
+  });
 };
+async function bulkOpen() {
+  clearInterval(BTIMER); const b = D.bulk; if (!b) return;
+  while (b.i < b.q.length) { const it = b.q[b.i], st = S(it.sid), e = D.entries.find(x => x.id === it.eid); if (st && e && waNum(st.fatherContact)) break; b.i++; }
+  if (b.i >= b.q.length) return bulkFinish();
+  const it = b.q[b.i], st = S(it.sid), e = D.entries.find(x => x.id === it.eid);
+  b.waiting = true; b.paused = false; save(); bulkBar('wait');
+  if (b.mode === 'pdf') await sendPDF(st, e); else sendMessage(st, e);
+}
+function bulkBack() {
+  const b = D.bulk; if (!b || !b.waiting) return;
+  b.waiting = false; b.i++; save();
+  if (/^#\/send/.test(location.hash) && !$('#sheet')) { const y = window.scrollY; route(); window.scrollTo(0, y); }
+  if (b.i >= b.q.length) return bulkFinish();
+  if (b.paused) return bulkBar('pause');
+  BCD = 3; bulkBar('count'); clearInterval(BTIMER);
+  BTIMER = setInterval(() => { BCD--; if (BCD <= 0) { clearInterval(BTIMER); bulkOpen(); } else bulkBar('count'); }, 1000);
+}
+function bulkFinish() {
+  clearInterval(BTIMER); const b = D.bulk; const n = b ? b.q.length : 0; D.bulk = null; save(); bulkBar();
+  route(); sheet(`<div class="center"><div style="font-size:60px">🎉</div><h3>All done!</h3><p class="hint">WhatsApp was opened for ${n} parent${n === 1 ? '' : 's'}.<br>Green ticks in the list show who was sent.</p><button class="btn full" onclick="closeSheet()">OK</button></div>`);
+}
+function bulkBar(state) {
+  let el = $('#bulkbar'); const b = D.bulk;
+  if (!b) { if (el) el.remove(); document.body.classList.remove('hasbulk'); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'bulkbar'; document.body.appendChild(el); }
+  document.body.classList.add('hasbulk');
+  const n = b.q.length, i = Math.min(b.i, n - 1), cur = S(b.q[i].sid), nm = cur ? cur.name : '?', pct = Math.round(b.i / n * 100);
+  let msg, btns;
+  if (state === 'count') { msg = `✅ Back from WhatsApp. Next: <b>${esc(nm)}</b> (${b.i + 1}/${n}) opens in <b>${BCD}</b>…`; btns = `<button class="bsec" data-act="bPause">⏸ Pause</button><button class="bsec" data-act="bAgain">↺ Resend last</button><button class="bsec" data-act="bSkip">⏭ Skip</button><button class="bstop" data-act="bStop">⏹</button>`; }
+  else if (state === 'pause') { msg = `⏸ Paused – ${b.i} of ${n} done. Next: <b>${esc(nm)}</b>`; btns = `<button class="bgo" data-act="bGo">▶ Continue</button><button class="bsec" data-act="bAgain">↺ Resend last</button><button class="bstop" data-act="bStop">⏹ Stop</button>`; }
+  else { msg = `📲 WhatsApp opened for <b>${esc(nm)}</b> (${b.i + 1}/${n}). Tap <b>Send ➤</b>, then come back.`; btns = `<button class="bgo" data-act="bNext">Sent – next ▶</button><button class="bsec" data-act="bReopen">↺ Open again</button><button class="bstop" data-act="bStop">⏹</button>`; }
+  el.innerHTML = `<div class="bh"><b>🚀 ${esc(b.label || 'Sending')}</b><span>${b.i}/${n}</span></div><div class="bp"><i style="width:${pct}%"></i></div><div class="bt2">${msg}</div><div class="bb">${btns}</div>`;
+}
+ACT.bPause = () => { clearInterval(BTIMER); D.bulk.paused = true; save(); bulkBar('pause'); };
+ACT.bGo = () => bulkOpen();
+ACT.bNext = () => bulkBack();
+ACT.bReopen = () => bulkOpen();
+ACT.bSkip = () => { clearInterval(BTIMER); D.bulk.i++; save(); if (D.bulk.i >= D.bulk.q.length) bulkFinish(); else bulkOpen(); };
+ACT.bAgain = () => { clearInterval(BTIMER); D.bulk.i = Math.max(0, D.bulk.i - 1); save(); bulkOpen(); };
+ACT.bStop = async () => { clearInterval(BTIMER); const paused = D.bulk.paused; D.bulk.paused = true; if (await ask(`Stop sending? ${D.bulk.i} of ${D.bulk.q.length} done.`, 'Stop')) { D.bulk = null; save(); bulkBar(); route(); } else { D.bulk.paused = paused; bulkBar(D.bulk.waiting ? 'wait' : 'pause'); } };
+window.onAppResume = () => setTimeout(bulkBack, 500);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(bulkBack, 500); });
+
 function previewMsg(st, e) {
   sheet(`<h3>Message preview</h3><div class="wa">${waHTML(buildMessage(st, e))}</div><div class="row gap wrap"><button class="btn ghost grow" id="pvCopy">📋 Copy</button><button class="btn ghost grow" id="pvPdf">🖼️ PDF preview</button><button class="btn grow" onclick="closeSheet()">Close</button></div>`, o => {
     $('#pvCopy', o).onclick = () => { try { navigator.clipboard.writeText(buildMessage(st, e)); toast('Copied'); } catch (err) { toast('Copy not available', 'err'); } };
@@ -404,5 +467,6 @@ function addDemo() {
 document.addEventListener('DOMContentLoaded', () => {
   if (new URLSearchParams(location.search).has('demo') && !D.students.length) addDemo();
   route();
+  if (D.bulk) { if (D.bulk.waiting) setTimeout(bulkBack, 600); else { D.bulk.paused = true; bulkBar('pause'); } }
   if (!IS_APP && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
 });

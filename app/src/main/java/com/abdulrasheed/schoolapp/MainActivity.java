@@ -84,6 +84,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.onAppResume && window.onAppResume()", null);
+    }
+
+    @Override
     protected void onActivityResult(int rq, int rs, Intent d) {
         super.onActivityResult(rq, rs, d);
         if (rq == REQ_FILE && fileCb != null) {
