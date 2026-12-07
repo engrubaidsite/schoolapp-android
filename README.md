@@ -21,3 +21,5 @@ Edit `app/src/main/assets/index.html`, bump `versionCode` in `app/build.gradle`,
 
 The release APK is signed with the Android debug key, which is fine for sideloading on your own
 devices. For Google Play, create your own keystore (Build → Generate Signed Bundle / APK).
+
+
