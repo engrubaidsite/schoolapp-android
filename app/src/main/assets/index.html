@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>I&amp;C Engineering Toolkit</title>
+<meta name="claude:search" content="A mobile engineering toolkit for instrumentation and control work in oil and gas plants. It has live calculators for orifice and control valve sizing, 4-20mA scaling and PID tuning, loop voltage drop and intrinsic safety checks, hazardous area zoning and SIL verification, plus an instrument index editor, a compliance tracker and a troubleshooting reference. Dark blue panel style with cards, dropdowns and colour-coded pass or warning results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a field engineer's handheld — clinical, fast, legible in sun and at night.
+   IDEA: a HART field communicator: menu of functions, inputs above, live readout below.
+   PICTURE: each tool opens with a large live readout panel of its key result.
+   COLOUR and TYPE: Atlas plate — deep sea ground, sky readouts, signal pink warnings; Hanken Grotesk.
+   LAYOUT: one column, home menu of tools, each tool = sections of inputs then results. */
+:root{color-scheme:dark;--bg:#0a2540;--card:#0f2f52;--field:#123a63;--line:#24507e;--ink:#fff;--mute:#a9c3dd;--sky:#8fd3ff;--pink:#ff5c8a;--amber:#ffd27a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:10px max(4vw,14px);padding-top:max(10px,env(safe-area-inset-top))}
+.top h1{font-size:17px;font-weight:700;flex:1}
+.top small{display:block;font-size:12px;font-weight:400;color:var(--mute)}
+.ib{min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;cursor:pointer;font-size:20px}
+.ib[hidden]{display:none}
+main{max-width:760px;margin:0 auto;padding:14px max(4vw,14px) 60px}
+</style>
+<header class="top">
+  <button class="ib" id="back" hidden aria-label="Back to menu">‹</button>
+  <h1 id="ttl">I&amp;C Engineering Toolkit<small id="sub">KSA Oil &amp; Gas · v2.1</small></h1>
+</header>
+<style>
+.hero{background:linear-gradient(160deg,#103a66,#0a2540 70%);border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:16px;display:grid;gap:14px}
+.hero h2{font-size:clamp(28px,7vw,40px);font-weight:300}
+.hero p{margin:0;color:var(--mute);font-size:14px}
+.gauges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gauge{background:rgba(143,211,255,.08);border-radius:12px;padding:10px}
+.gauge b{display:block;font-size:24px;color:var(--sky);font-weight:600}
+.gauge span{font-size:12px;color:var(--mute)}
+.menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.tile{display:flex;gap:12px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;min-height:72px}
+.tile:active{transform:scale(.99)}
+.tile .n{flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--field);color:var(--sky);font-weight:700;font-size:13px}
+.tile b{display:block;font-size:16px}
+.tile span{font-size:13px;color:var(--mute)}
+.foot{color:var(--mute);font-size:13px;margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+<section id="home"></section>
+<style>
+.readout{border-radius:16px;padding:16px 18px;margin-bottom:14px;background:#06182c;border:1px solid var(--line)}
+.readout span{font-size:13px;color:var(--mute)}
+.readout b{display:block;font-size:clamp(30px,9vw,46px);font-weight:600;color:var(--sky);line-height:1.1;margin:2px 0;overflow-wrap:anywhere}
+.readout.warn b{color:var(--pink)}
+.readout i{font-style:normal;font-size:14px;color:var(--mute)}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
+.sec h3{font-size:15px;color:var(--sky);font-weight:600;margin-bottom:10px}
+.sec .std{font-size:12px;color:var(--mute);margin:-6px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:10px}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.f .w{display:flex;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:10px}
+.f input,.f select,.f textarea{width:100%;min-height:44px;border:0;background:transparent;padding:8px 10px;font-size:16px;color:var(--ink)}
+.f select option{background:#0f2f52}
+.f em{font-style:normal;padding-right:10px;font-size:13px;color:var(--mute);white-space:nowrap}
+.res{display:grid;gap:6px;margin-top:12px}
+.r{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid rgba(143,211,255,.12);align-items:baseline}
+.r>span{color:var(--mute);font-size:14px}
+.r>b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.r>b small{color:var(--mute);font-weight:400;font-size:13px;white-space:nowrap}
+.msg{padding:10px 12px;border-radius:10px;font-size:14px;border-left:4px solid var(--sky);background:rgba(143,211,255,.08)}
+.msg.warn{border-color:var(--pink);background:rgba(255,92,138,.12)}
+.msg.info{border-color:var(--amber);background:rgba(255,210,122,.08)}
+.msg span{display:block;font-size:12px;color:var(--mute)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:14px}
+.btn.p{background:var(--sky);color:#0a2540;border-color:var(--sky)}
+.btn.d{color:var(--pink)}
+</style>
+<section id="tool" hidden></section>
+<style>
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
+.chip{flex:none;min-height:38px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:13px}
+.chip[aria-pressed=true]{background:var(--sky);color:#0a2540;border-color:var(--sky);font-weight:700}
+details.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+details.card summary{list-style:none;padding:12px 14px;cursor:pointer;display:flex;gap:10px;align-items:center}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary b{flex:1;font-size:15px}
+details.card .body{padding:0 14px 14px;font-size:14px;display:grid;gap:8px}
+details.card .body p{margin:0}details.card .body p span{display:block;color:var(--mute);font-size:12px}
+.tag{flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--field);color:var(--sky)}
+.tag.CRITICAL{background:var(--pink);color:#0a2540}.tag.HIGH{background:rgba(255,92,138,.25);color:#ffb3c7}.tag.MEDIUM{background:rgba(255,210,122,.2);color:var(--amber)}
+.mx{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:3px;font-size:11px;text-align:center}
+.mx div{padding:6px 2px;border-radius:6px;background:var(--field)}
+.mx .h{background:none;color:var(--mute)}
+.mx .L{background:#16466f}.mx .M{background:#7a6a2c}.mx .H{background:#a3405f}.mx .VH{background:var(--pink);color:#0a2540}
+.mx .on{outline:3px solid #fff;font-weight:700}
+.ovl{position:fixed;inset:0;background:rgba(3,12,24,.7);z-index:10;display:grid;align-items:end;justify-items:center}
+.ovl[hidden]{display:none}
+.sheet{background:var(--bg);border:1px solid var(--line);border-radius:18px 18px 0 0;width:100%;max-width:760px;max-height:92vh;overflow:auto;padding:16px max(4vw,14px) calc(20px + env(safe-area-inset-bottom))}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--sky);color:#0a2540;padding:10px 16px;border-radius:10px;font-weight:600;z-index:20}
+.toast[hidden]{display:none}
+textarea.csv{width:100%;min-height:160px;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;font-family:ui-monospace,monospace;color:var(--ink)}
+</style>
+<div class="ovl" id="ovl" hidden><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast" hidden></div>
+<script>
+{
+const KEY='icToolkit.v1';
+let S={};try{S=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){S={}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=(x,d)=>{if(!isFinite(x))return NaN;const p=10**d;return Math.round(x*p)/p};
+const F=(x,d=2)=>isFinite(x)?(+R(x,d)).toLocaleString('en-US',{maximumFractionDigits:d}):'–';
+const has=(s,t)=>String(s).toUpperCase().includes(t.toUpperCase());
+const $=id=>document.getElementById(id);
+const toast=t=>{const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,1800)};
+
+/* ---------- option lists (from ALL DROPDOWNS sheet) ---------- */
+const O={
+ phase:['FEED','DETAILED DESIGN','CONSTRUCTION','COMMISSIONING','OPERATION'],
+ std:['Saudi Aramco SAES','IEC 61511','ISA-S84','API RP 505','NFPA 72','IEC 60079'],
+ status:['COMPLIANT','IN PROGRESS','NOT STARTED','N/A','ON HOLD','SUPERSEDED'],
+ area:['Zone 0','Zone 1','Zone 2','Non-Hazardous','Safe Area'],
+ io:['AI','AO','DI','DO','PI (Pulse)','FBUS'],
+ sig:['4-20mA HART','4-20mA','24VDC','Pulse','Foundation Fieldbus','Profibus PA','Modbus RTU','mV (Thermocouple)','mV (Type K)'],
+ cable:['0.75','1.5','2.5','4.0','6.0','10.0'],
+ phase4:['LIQUID','GAS','STEAM','TWO-PHASE'],
+ fluid6:['LIQUID','GAS','STEAM','SLURRY','CORROSIVE LIQUID','CRYOGENIC'],
+ corr:['LOW','MODERATE','HIGH','SEVERE'],acc:['±0.1%','±0.2%','±0.5%','±1.0%','±2.0%'],yn:['YES','NO'],
+ fs:['FAIL-CLOSE','FAIL-OPEN','FAIL-LAST'],sil:['SIL 1','SIL 2','SIL 3','Not required'],act:['SPRING-DIAPHRAGM','PISTON','ELECTRIC','HYDRAULIC'],
+ fac:['OIL & GAS PRODUCTION','REFINERY','GAS COMPRESSION','CHEMICAL PLANT','STORAGE TANK FARM','LNG FACILITY'],
+ rel:['CONTINUOUS (Zone 0)','PRIMARY (Zone 1)','SECONDARY (Zone 2)'],
+ vent:['NATURAL – ADEQUATE','NATURAL – POOR','FORCED – ADEQUATE','FORCED – POOR','NONE'],
+ gas:['IIA (Propane, Methane)','IIB (Ethylene, H2S)','IIC (Hydrogen, Acetylene, CS2)'],
+ cat:['Category 1G (Zone 0)','Category 2G (Zone 1)','Category 3G (Zone 2)'],z3:['Zone 0','Zone 1','Zone 2'],epl:['Ga','Gb','Gc'],
+ pid:['P','PI','PID'],bar:['Zener Barrier','Galvanic Isolator','Active Barrier','MTL7700 Series'],
+ cons:['NEGLIGIBLE','MINOR','MODERATE','MAJOR','CATASTROPHIC'],like:['FREQUENT','PROBABLE','OCCASIONAL','REMOTE','IMPROBABLE'],
+ dem:['LOW DEMAND','HIGH DEMAND','CONTINUOUS'],vote:['1oo1','1oo2','2oo2','2oo3','1oo2D'],risk:['CRITICAL','HIGH','MEDIUM','LOW']
+};
+/* input helpers: [key,label,default,unit|options] */
+const N=(k,l,d,u='')=>({k,l,d,u,t:'n'}), L=(k,l,d,o)=>({k,l,d,o,t:'s'}), T=(k,l,d)=>({k,l,d,t:'t'});
+const ok=(v,s)=>({m:v,s:'ok',sub:s}), wr=(v,s)=>({m:v,s:'warn',sub:s}), info=(v,s)=>({m:v,s:'info',sub:s});
+
+/* ---------- calculator tools ---------- */
+const TOOLS={
+flow:{n:'FL',t:'Flow Calculator',d:'Orifice bore, β ratio, Reynolds, valve Cv',
+ secs:[
+ {h:'A · Orifice plate sizing',std:'ISO 5167 / SAES-J-002',in:[N('q','Flow rate Q',1200,'m³/h'),N('rho','Density ρ',850,'kg/m³'),N('D','Pipe ID D',254,'mm'),N('dp','Differential pressure ΔP',50,'kPa'),N('mu','Viscosity μ',3.5,'mPa·s'),N('cd','Discharge coeff. Cd',0.61),N('y','Expansion factor Y',1)],
+  out:v=>{const d=1000*Math.sqrt((v.q/3600)/(v.cd*v.y*Math.PI/4*Math.sqrt(2*v.dp*1000/v.rho)));const b=d/v.D;const vel=(v.q/3600)/(Math.PI/4*(v.D/1000)**2);const re=v.rho*vel*(v.D/1000)/(v.mu/1000);
+   return {big:['Orifice bore d',F(d,1),'mm'],rows:[['Beta ratio β = d/D',F(b,4)],['Pipe velocity',F(vel,2),'m/s'],['Reynolds number',F(re,0)],['Max flow at 2× ΔP',F(v.q*Math.SQRT2,1),'m³/h']],
+    msgs:[b>=0.2&&b<=0.75?ok('β valid — within ISO 5167 range 0.2–0.75'):wr('β out of range — resize orifice or change ΔP'),re<2300?wr('Laminar — orifice not suitable, use Coriolis or PD meter'):re<4000?wr('Transitional — use with caution'):ok('Turbulent — orifice plate suitable')]}}},
+ {h:'B · Control valve Cv',std:'ISA S75 / IEC 60534',in:[L('ph','Fluid type','LIQUID',O.phase4),N('q','Flow rate Q',200,'m³/h'),N('p1','Inlet P1',50,'barg'),N('p2','Outlet P2',40,'barg'),N('rho','Density ρ',850,'kg/m³'),N('pv','Vapour pressure Pv',0.5,'barg'),N('pc','Critical pressure Pc',220,'barg'),N('fl','Recovery factor Fl',0.9),N('km','Valve Km',0.75)],
+  out:v=>{const dp=v.p1-v.p2;const cv=(v.q/0.865)/Math.sqrt(dp/(v.rho/1000));const sig=(v.p1-v.pv)/dp;const ch=dp>=v.fl*(v.p1-v.pv);
+   return {big:['Calculated Cv',F(cv,1),'US gpm/psi½'],rows:[['ΔP across valve',F(dp,3),'bar'],['Cavitation index σ',F(sig,4)],['Recommended Cv (×1.25)',F(cv*1.25,1)],['Suggested valve size',vsize(cv)]],
+    msgs:[ch?wr('Choked flow — pressure drop exceeds allowable limit'):ok('Non-choked — normal flow regime'),ch?wr('Choked flow detected — increase valve size or reduce ΔP'):dp>v.fl**2*(v.p1-v.pv)?wr('Cavitation risk — select anti-cavitation trim'):ok('No cavitation — standard trim acceptable'),...(v.ph!=='LIQUID'?[info('Liquid sizing equation used — for '+v.ph.toLowerCase()+' use the IEC 60534 compressible-flow method')]:[])]}}}
+ ]},
+sel:{n:'IS',t:'Instrument Selector',d:'8 process inputs → 6 technology picks',
+ secs:[{h:'Process conditions',std:'ISA / SAES selection logic',in:[L('f','Fluid type','LIQUID',O.fluid6),N('t','Temperature',120,'°C'),N('p','Pressure',30,'barg'),N('mu','Viscosity',10,'cP'),L('c','Corrosiveness','MODERATE',O.corr),L('a','Required accuracy','±0.5%',O.acc),L('z','Hazardous zone','Zone 1',O.area),N('dn','Line size',100,'DN'),L('san','Sanitary service','NO',O.yn),L('bi','Bidirectional flow','NO',O.yn)],
+  out:v=>{const fm=v.f==='SLURRY'?'Electromagnetic flowmeter (magmeter) — E+H Promag W / Yokogawa AXF':v.f==='GAS'?(v.p>50?'Coriolis mass flowmeter — Micro Motion F-Series':'Vortex flowmeter — Yokogawa DY Series'):v.f==='STEAM'?'Vortex flowmeter — Yokogawa DY / Spirax Sarco IM Series':v.f==='CRYOGENIC'?'Coriolis mass flowmeter — Micro Motion CMFS Series':v.bi==='YES'?'Coriolis or electromagnetic — bidirectional capable':v.mu>100?'Coriolis or PD meter — high viscosity fluid':v.a==='±0.1%'?'Coriolis mass flowmeter — highest accuracy':v.dn>300?'Ultrasonic flowmeter — large bore (SAES-J-002)':'Electromagnetic flowmeter — standard liquid service (E+H Promag 53)';
+   const pt=v.t>300?'High-temp PT with remote seal — Rosemount 3051 / E+H Cerabar PMC71':v.p>200?'High-pressure PT — Rosemount 3051HT or Yokogawa EJX910A':v.c==='SEVERE'?'Hastelloy C-276 diaphragm — Rosemount 3051S Coplanar':v.f==='GAS'?'Standard PT HART — E+H Cerabar PMC51 / Yokogawa EJX110A':'Standard DP/P transmitter 4-20mA HART — Rosemount 3051 / EJX110A';
+   const lv=v.f==='SLURRY'?'Non-contact FMCW radar — E+H FMR57 / VEGAPULS 64':v.p>150?'Guided wave radar, high-pressure — VEGAFLEX 83 / E+H FMP55':v.t>250?'GWR or DP level Tx — high temp rated':v.c==='SEVERE'?'Non-contact radar or PTFE-lined GWR':'Guided wave radar — E+H FMP51 / Rosemount 5300 (SAES-J-200)';
+   const tp=v.t>450?'Radiation pyrometer / thermocouple Type S or B':v.t>250?'Thermocouple Type K with HART transmitter — ABB / E+H':v.t<0?'PT100 RTD — low temperature service (IEC 60751) / cryogenic design':'PT100 4-wire RTD with HART transmitter — ABB / Rosemount 644 (SAES-J-100)';
+   const mt=v.c==='SEVERE'?'Hastelloy C-276 or PTFE-lined — NACE MR0175 compliant':v.c==='HIGH'?'316L SS or Alloy 20 — SAES-A-004':v.f==='STEAM'?'316 SS — steam rated':v.f==='CRYOGENIC'?'316L SS or nickel alloy — cryogenic certified':'316L SS — standard O&G service (SAES-A-004 / NACE MR0175)';
+   const pr=v.z==='Zone 0'?'Ex ia — intrinsic safety only (IEC 60079-11 / EPL Ga)':v.z==='Zone 1'?'Ex d (flameproof) or Ex ia — IEC 60079-1/11 / SAES-B-068 / EPL Gb':v.z==='Zone 2'?'Ex nA or Ex ec — IEC 60079-15/7':'General purpose — no ATEX / IECEx certification required';
+   return {big:['Flowmeter',fm.split(' — ')[0],''],msgs:[info(fm,'Flowmeter'),info(pt,'Pressure transmitter'),info(lv,'Level measurement'),info(tp,'Temperature'),info(mt,'Wetted material'),info(pr,'Protection type')]}}}]},
+cv:{n:'CV',t:'Control Valve',d:'Cv range, cavitation, flashing, fail-safe, SIL',
+ secs:[{h:'Process conditions',std:'ISA S75 / IEC 60534 / SAES-J-700',in:[T('svc','Service','Crude Oil Feed Control Valve'),L('ph','Fluid phase','LIQUID',O.phase4),N('qn','Normal flow',500,'m³/h'),N('qx','Max flow',650,'m³/h'),N('qm','Min flow',100,'m³/h'),N('p1','Inlet P1',60,'barg'),N('p2','Outlet P2',45,'barg'),N('rho','Density ρ',860,'kg/m³'),N('t','Operating temp',120,'°C'),N('pv','Vapour pressure Pv',1.5,'barg'),N('pc','Critical pressure Pc',220,'barg'),N('fl','Fl (globe ≈ 0.9)',0.9),N('nl','Noise limit',85,'dBA'),L('fs','Fail-safe position','FAIL-CLOSE',O.fs),L('sil','SIL requirement','SIL 2',O.sil),L('act','Actuator type','SPRING-DIAPHRAGM',O.act)],
+  out:v=>{const dp=v.p1-v.p2,c=q=>(q/0.865)/Math.sqrt(dp/(v.rho/1000));const cn=c(v.qn),cx=c(v.qx),cm=c(v.qm),sig=(v.p1-v.pv)/dp,rg=cx/cm,nz=v.nl-10*Math.log10(Math.max(.001,v.qn/3600));
+   return {big:['Normal Cv',F(cn,1),'US gpm/psi½'],rows:[['Max Cv',F(cx,1)],['Min Cv',F(cm,1)],['Rangeability Cv max/min',F(rg,1),'target < 50'],['ΔP across valve',F(dp,2),'bar'],['Cavitation index σ',F(sig,3)],['Recommended Cv (1.25× normal)',F(cn*1.25,1)],['Suggested valve size',vsize(cn)],['Noise indicator',F(nz,1),'dBA']],
+    msgs:[rg>50?wr('Rangeability above 50 — consider split-range or two valves'):ok('Rangeability within 50:1'),sig<0.5?wr('High cavitation — anti-cavitation trim required (cage / multi-stage)'):sig<0.7?wr('Moderate cavitation — monitor; consider low-recovery trim'):ok('No significant cavitation — standard trim acceptable'),v.p2<v.pv?wr('Flashing — P2 below Pv. Flashing trim + downstream pipe upgrade needed'):ok('No flashing — P2 above vapour pressure'),nz<=v.nl?ok('Within noise limit (SAES-J-700)'):wr('Noise indicator exceeds limit — confirm with vendor IEC 60534-8 calc; silencer / acoustic insulation may be needed'),
+     info(v.fs==='FAIL-CLOSE'?'Air-to-open (ATO) — spring returns valve CLOSED on air or signal loss':v.fs==='FAIL-OPEN'?'Air-to-close (ATC) — spring returns valve OPEN on air or signal loss':'Lock-up valve / double-acting actuator + lock-up relay required','Fail-safe logic'),
+     info(v.sil==='SIL 2'?'IEC 61508 certified actuator + positioner required. Verify PFDavg < 0.01':v.sil==='SIL 3'?'Redundant final element or 1oo2 architecture. FMEDA required':v.sil==='SIL 1'?'SIL 1 — proven-in-use or certified final element; verify PFDavg < 0.1':'Standard valve — no SIL certification required','SIL compatibility'),
+     info(v.act==='SPRING-DIAPHRAGM'?'Air signal 0.2–1.0 barg, max 10 barg supply. Suitable for SIL 2':v.act==='PISTON'?'Higher thrust, faster stroke. Air 3.5–10 barg. Use for large valves':v.act==='ELECTRIC'?'Use where no air supply. Check power-failure fail-safe mode':'Highest force. Use for very large valves or high-pressure service','Actuator note')]}}}]},
+haz:{n:'EX',t:'Hazardous Area',d:'Zone, temp class, EPL & gas group check',
+ secs:[{h:'Area & equipment',std:'IEC 60079 / SAES-B-068 / API RP 505',in:[L('fac','Facility type','OIL & GAS PRODUCTION',O.fac),T('desc','Area description','Wellhead Platform / Process Area'),L('rel','Source of release','SECONDARY (Zone 2)',O.rel),L('ven','Ventilation','NATURAL – ADEQUATE',O.vent),L('gas','Gas / vapour group','IIC (Hydrogen, Acetylene, CS2)',O.gas),N('ait','Auto-ignition temp',180,'°C'),L('cat','Equipment category','Category 2G (Zone 1)',O.cat),T('mark','Equipment Ex marking','Ex d IIC T4 Gb'),T('amb','Ambient range','-20 to +60 °C'),L('zc','Zone being checked','Zone 1',O.z3),L('epl','Equipment EPL','Gb',O.epl)],
+  out:v=>{const zone=has(v.rel,'CONTINUOUS')?'Zone 0|Explosive atmosphere present continuously':has(v.rel,'PRIMARY')?(has(v.ven,'POOR')||v.ven==='NONE'?'Zone 1|Normal operation may create explosive atmosphere':'Zone 1|Explosive atmosphere likely in normal operation'):(has(v.ven,'ADEQUATE')?'Zone 2|Explosive atmosphere unlikely; only in abnormal conditions':'Zone 1|Poor ventilation elevates zone from 2 to 1');
+   const [z,zd]=zone.split('|');const a=v.ait;const tc=a<=85?['T6',85]:a<=100?['T5',100]:a<=135?['T4',135]:a<=200?['T3',200]:a<=300?['T2',300]:['T1',450];
+   const g=v.gas.match(/II[ABC]/)[0];const mk=(v.mark.match(/II[ABC]/)||[''])[0];const mt=+((v.mark.match(/T([1-6])/)||[])[1]||0);
+   const eplOk=z==='Zone 0'?v.epl==='Ga':z==='Zone 1'?v.epl!=='Gc':true;
+   const gOk=!(g==='IIC'&&mk!=='IIC')&&!(g==='IIB'&&mk==='IIA');
+   const catN=+v.cat.match(/(\d)G/)[1],zcN=+v.zc.slice(-1);
+   return {big:['Determined zone',z,''],rows:[['Required temp class',tc[0]+' (≤ '+tc[1]+' °C surface)'],['Minimum Ex marking','Ex '+(g==='IIC'?'d or ia':'d or e')+' '+g+' '+tc[0]+' '+v.epl]],
+    msgs:[info(zd,z),eplOk?ok('Suitable — EPL '+v.epl+' compatible with '+z):wr('Unsuitable for '+z+' — '+(z==='Zone 0'?'only EPL Ga allowed':'EPL Gb or Ga required')),gOk?ok('Gas group compatible — marking '+(mk||'?')+' covers '+g):wr('Gas group mismatch — '+(mk||'unmarked')+' equipment in '+g+' area. Upgrade certification'),mt?(mt>=+tc[0][1]?ok('Temp class '+'T'+mt+' on marking meets '+tc[0]):wr('Marking T'+mt+' is hotter than required '+tc[0]+' — select a higher T-class')):info('No T-class found in marking'),catN<=zcN+1?ok(v.cat.split(' (')[0]+' permitted in '+v.zc):wr(v.cat.split(' (')[0]+' not permitted in '+v.zc),
+     info('IEC 60079-17 inspection — '+(z==='Zone 0'?'initial + periodic (6-monthly) + continuous gas monitoring':'initial + periodic (annual) per SAES-B-068'),'Inspection schedule'),info(g==='IIC'?'Ex de IIC certified cable gland (IP68, 316SS) — IEC 60079-14':'Ex e or Ex d IIA/IIB certified cable gland (IP66 min) — IEC 60079-14','Cable gland'),info('ATEX (2014/34/EU) · IECEx (IEC 60079) · SASO — all accepted on Aramco projects','Certification bodies')]}}}]},
+plc:{n:'PL',t:'PLC & Control',d:'4-20mA scaling and PID tuning',
+ secs:[{h:'A · 4-20mA scaling',std:'IEC 61131-3 / NAMUR NE43',in:[N('lo','Range low',0,'EU'),N('hi','Range high',1000,'EU'),N('bits','ADC resolution',16,'bits'),N('c0','4 mA raw count',0),N('c1','20 mA raw count',65535),N('c','Measured raw count',32000)],
+  out:v=>{const fr=(v.c-v.c0)/(v.c1-v.c0),ma=4+16*fr;
+   return {big:['Scaled PV',F(v.lo+(v.hi-v.lo)*fr,3),'EU'],rows:[['% of span',F(100*fr,2),'%'],['Equivalent current',F(ma,2),'mA'],['ADC full scale',F(2**v.bits-1,0),'counts']],
+    msgs:[ma<3.8?wr('Below 3.8 mA — NAMUR NE43 fault / possible loop break. Check wiring, fuse and transmitter'):ma>20.5?wr('Above 20.5 mA — over-range or NE43 high fault. Check instrument or PLC module'):ok('Signal within valid range')]}}},
+ {h:'B · PID tuning',std:'Ziegler-Nichols & Cohen-Coon',in:[N('kp','Process gain Kp',2.5),N('th','Dead time θ',8,'s'),N('tau','Time constant τ',45,'s'),N('ku','Ultimate gain Ku',3.2),N('pu','Ultimate period Pu',120,'s'),L('ty','PID loop type','PI',O.pid)],
+  out:v=>{const zn={P:[['Kc',v.ku/2,4]],PI:[['Kc',v.ku/2.2,4],['Ti',v.pu/1.2,1,'s']],PID:[['Kc',v.ku/1.7,4],['Ti',v.pu/2,1,'s'],['Td',v.pu/8,1,'s']]}[v.ty];
+   const r=v.th/v.tau;const cc={P:[['Kc',(1/(v.kp*r))*(1+r/3),4]],PI:[['Kc',(1/(v.kp*r))*(0.9+r/12),4],['Ti',v.th*(30+3*r)/(9+20*r),1,'s']],PID:[['Kc',(1/(v.kp*r))*(4/3+r/4),4],['Ti',v.th*(32+6*r)/(13+8*r),1,'s'],['Td',v.th*4/(11+2*r),1,'s']]}[v.ty];
+   return {big:['Ziegler-Nichols '+v.ty+' Kc',F(zn[0][1],4),''],rows:[...zn.slice(1).map(x=>['ZN '+x[0],F(x[1],x[2]),x[3]]),...cc.map(x=>['Cohen-Coon '+x[0],F(x[1],x[2]),x[3]||'']),['Conservative startup Kc',F(v.ku/2.5,4)]],
+    msgs:[v.kp*v.ku>1?wr('Kp × Ku > 1 — possible instability; start with the conservative Kc'):ok('Stable — gain margin adequate')]}}}]},
+elec:{n:'EL',t:'Electrical Loop',d:'Voltage drop, cable length, IS entity check',
+ secs:[{h:'A · Loop resistance & voltage drop',std:'SAES-P-104 / IEC 60228',in:[N('vs','Supply voltage Vs',24,'VDC'),N('len','Cable length (one way)',500,'m'),N('a','Conductor size',1.5,'mm²'),N('rho','Cu resistivity',0.0124,'Ω·mm²/m'),N('i','Max loop current',20,'mA'),N('rl','Added load RL',250,'Ω'),N('vm','Instrument min voltage',12,'VDC')],
+  out:v=>{const rc=2*v.len*v.rho/v.a,I=v.i/1000,vt=v.vs-I*(rc+v.rl),mx=(v.vs-v.vm-I*v.rl)/(2*I*v.rho/v.a);
+   return {big:['Terminal voltage at instrument',F(vt,3),'VDC'],rows:[['Cable resistance (2-wire)',F(rc,3),'Ω'],['Total loop resistance',F(rc+v.rl,3),'Ω'],['Cable voltage drop @ '+v.i+' mA',F(I*rc,3),'V'],['Max cable length @ '+v.vm+' V',F(mx,0),'m'],['PSU power per loop',F(I*v.vs,3),'W']],
+    msgs:[vt>=v.vm?ok('Adequate — instrument powered correctly'):wr('Voltage too low — shorten cable, increase to 2.5 mm², or raise Vs')]}}},
+ {h:'B · IS barrier entity check',std:'IEC 60079-11 / 60079-14',in:[L('bt','Barrier type','Zener Barrier',O.bar),T('bm','Barrier model','MTL787S+'),N('uo','Barrier Uo',11.3,'V'),N('io','Barrier Io',0.143,'A'),N('po','Barrier Po',0.88,'W'),N('co','Barrier Co',100,'nF'),N('lo','Barrier Lo',1,'mH'),N('ci','Device Ci',5,'nF'),N('li','Device Li',0.8,'µH'),N('cc','Cable capacitance',0.2,'nF/m'),N('lc','Cable inductance',1,'µH/m'),N('cl','IS cable length',500,'m')],
+  out:v=>{const C=v.ci+v.cc*v.cl,Lt=(v.li+v.lc*v.cl)/1000,cOk=v.ci<=v.co,lOk=v.li/1000<=v.lo,ctOk=C<=v.co,ltOk=Lt<=v.lo;
+   return {big:['IS loop',ctOk&&ltOk?'PASS':'FAIL',''],bad:!(ctOk&&ltOk),rows:[['Cable capacitance',F(v.cc*v.cl,1),'nF'],['Ci + C cable',F(C,1),'nF'],['Li + L cable',F(Lt,3),'mH']],
+    msgs:[cOk?ok('Device Ci ≤ barrier Co'):wr('Device Ci exceeds barrier Co'),lOk?ok('Device Li ≤ barrier Lo'):wr('Device Li exceeds barrier Lo'),ctOk?ok('Ci + cable ≤ Co'):wr('Ci + cable capacitance exceeds Co — shorten IS cable or pick barrier with higher Co'),ltOk?ok('Li + cable ≤ Lo'):wr('Li + cable inductance exceeds Lo'),info('Also confirm device Ui ≥ '+v.uo+' V, Ii ≥ '+v.io+' A, Pi ≥ '+v.po+' W from datasheets','Voltage / current / power')]}}}]},
+sil:{n:'SI',t:'SIL & Safety',d:'Risk matrix, required vs achieved SIL',
+ secs:[{h:'Risk matrix',std:'IEC 61511-3',in:[L('cons','Consequence','MAJOR',O.cons),L('like','Likelihood (no SIS)','PROBABLE',O.like)],out:v=>({matrix:[v.cons,v.like]})},
+ {h:'SIL determination & PFDavg',std:'IEC 61511-1 / SAES-J-601 · simplified, no CCF / diagnostics',in:[L('dem','Demand mode','LOW DEMAND',O.dem),N('rrf','Risk reduction required',1000,'×'),N('ti','Proof test interval',12,'months'),N('ms','MTTFD sensor',100,'years'),N('ml','MTTFD logic solver',200,'years'),N('mf','MTTFD final element',80,'years'),L('vote','Sensor voting','1oo2',O.vote)],
+  out:v=>{const T=v.ti/12,ls=T/v.ms,pS={'1oo1':ls/2,'1oo2':ls*ls/3,'2oo2':ls,'2oo3':ls*ls,'1oo2D':ls*ls/3}[v.vote],pL=T/(2*v.ml),pF=T/(2*v.mf),tot=pS+pL+pF;
+   const reqS=v.rrf>10000?4:v.rrf>1000?3:v.rrf>100?2:v.rrf>10?1:0;
+   const ach=tot<1e-4?4:tot<1e-3?3:tot<1e-2?2:tot<1e-1?1:0;
+   const vn={'1oo2':'Single failure does not cause a spurious trip… either of 2 sensors can trip. High safety, more spurious trips.','2oo3':'Best balance of safety and availability. Preferred for SIL 2+.','2oo2':'Both sensors must agree to trip. Fewer spurious trips but lower safety.','1oo1':'Single channel. Usually limited to SIL 1 unless hardware fault tolerance is justified.','1oo2D':'1oo2 with diagnostics — high safety with reduced spurious trips.'}[v.vote].replace('… e',' — e');
+   return {big:['Achieved SIL',ach?'SIL '+ach:'No SIL',''],bad:ach<reqS||tot>1/v.rrf,rows:[['Required SIL (from RRF)',reqS?'SIL '+reqS:'No SIL'],['Target PFDavg',(1/v.rrf).toExponential(2)],['PFDavg sensor ('+v.vote+')',pS.toExponential(2)],['PFDavg logic solver',pL.toExponential(2)],['PFDavg final element',pF.toExponential(2)],['Total SIF PFDavg',tot.toExponential(2)]],
+    msgs:[tot<=1/v.rrf?ok('Achieved risk reduction '+F(1/tot,0)+'× meets required '+F(v.rrf,0)+'×'):wr('Achieved risk reduction '+F(1/tot,0)+'× is below required '+F(v.rrf,0)+'× — add redundancy, shorten proof test interval or improve MTTFD'),ach>=reqS?ok('SIL band: achieved SIL '+ach+' ≥ required SIL '+reqS):wr('SIL band: achieved SIL '+ach+' below required SIL '+reqS),info(vn,'Voting '+v.vote),...(v.dem!=='LOW DEMAND'?[wr('High/continuous demand uses PFH (per hour), not PFDavg — this estimate does not apply')]:[])]}}}]}
+};
+function vsize(cv){return cv>1000?'DN200+':cv>500?'DN150':cv>200?'DN100':cv>80?'DN80':cv>30?'DN50':'DN40'}
+const MX=[['M','H','H','VH','VH'],['M','M','H','H','VH'],['L','M','M','H','H'],['L','L','M','M','H'],['L','L','L','M','M']];
+const MXL={L:'No SIL',M:'SIL 1–2',H:'SIL 2–3',VH:'SIL 3–4'};
+
+/* ---------- reference data ---------- */
+const COMM=[
+['4-20mA signal reads 0 mA','Loop break: open wire, blown fuse, failed PSU, transmitter burnout','Measure current at PSU output and at receiver. Check continuity. Verify PSU 24 VDC','Replace fuse, repair cable, check terminal blocks. Replace transmitter if confirmed faulty','ISA-50.1 / SAES-J-003 / NAMUR NE43','HIGH'],
+['4-20mA reads 3.6–3.8 mA constant','Transmitter hardware fault — NE43 low fault signal (sensor or electronics)','HART communicator: read PV and device status. Check sensor element resistance. Inspect for moisture','Replace sensor element or transmitter head. Check for water ingress; dry out head','NAMUR NE43 / IEC 60770-1','MEDIUM'],
+['Transmitter signal erratic / noisy','EMI, poor shielding, ground loops, loose termination, vibration','Check shield grounding (single end only). Oscilloscope on signal. Verify terminal torque','Re-route away from 415 V power cables. Clamp shield at panel end only. Add signal conditioner','IEC 61000-4-3 / SAES-P-104','MEDIUM'],
+['Control valve not responding','Positioner fault, instrument air lost, I/P failure, or solenoid stuck','Check air supply ≥ 3.5 barg. Measure mA at positioner input. Check feedback linkage','Restore air. Calibrate positioner 0% and 100%. Replace I/P or positioner if failed','IEC 60534-6 / SAES-J-700','HIGH'],
+['Control valve hunting','PID gain too high, stiction > 2%, deadband too tight, mechanical slack','Set positioner deadband 0.5–1%. Reduce Kc by 50%. Check stem for play','Tune PID conservatively. Apply 0.5–1% deadband. Lubricate or replace packing','ISA-TR75.25 / SAES-J-700','MEDIUM'],
+['Ground fault on loop','Insulation damage, moisture ingress, multiple earths on IS loop','Megger at 250 VDC (non-IS) or IS loop tester. Isolate sections to locate','Repair or replace cable. Seal glands. Remove multiple earths on IS circuits','IEC 60079-14 / SAES-P-104','HIGH'],
+['HART communication failure','Cable capacitance > 200 nF, missing 250 Ω resistor, firmware incompatible','Check cable gauge and length. Verify 250 Ω in loop. Poll device address with HART tester','Shorten cable or upsize to 1.5 mm². Add 250 Ω resistor. Update firmware','HART FP-02 / SAES-J-003','MEDIUM'],
+['Gas detector false alarm','Sensor contamination (H2S, solvents), end-of-life cell, RFI','Apply zero gas then span gas. Check response time. Verify cell age','Replace cell if > 2 years or drifting. Purge area before re-enabling F&G','NFPA 72 / IEC 60079-29-1 / SAES-B-017','HIGH'],
+['SIS final element fails on demand','SOV coil failed, air blocked, ESD logic error, output channel fault','Force signal to SOV from ESD. Verify 24 VDC at coil. Check air manifold isolation valve','Replace SOV coil. Clear air blockage. Verify ESD output channel and SIS logic','IEC 61511-1 / SAES-J-601','CRITICAL'],
+['PLC AI reads full scale (65535)','Open-circuit signal wire — NE43 burnout high, or ADC fault','Check continuity to AI module. Swap to known-good channel. Verify module config','Repair wiring. Check fuses. Replace AI module if faulty. Match config to signal type','IEC 61131-3 / SAES-J-003','MEDIUM'],
+['Level transmitter reads wrong','Impulse line blocked, condensate, zero error, HP/LP reversed','Isolate and drain impulse lines. Verify H/L connections. Re-zero equalised','Drain and purge lines. Re-zero with process isolated. Correct DP connections','SAES-J-200 / API RP 3119','MEDIUM'],
+['Pressure spikes (water hammer)','Fast valve closure surge, or steam condensate slug','Log P vs time. Check valve stroke time. Joukowski surge calculation','Install snubber / pulsation dampener. Slow valve closure. Review pipe design','SAES-J-200 / ISA-RP-31.1','MEDIUM'],
+['IS loop earth fault','Multiple earths, incorrect barrier grounding, insulation failure in safe area','Measure earth resistance. Verify single-end shield earth. Barrier earth bus < 1 Ω','Remove multiple earths. Verify barrier earth bus. Replace failed cable','IEC 60079-14 / SAES-P-104','HIGH'],
+['PROFIBUS PA segment unstable','> 32 devices/segment, missing terminators, supply < 9 V, reflections','Check voltage at last device. Count devices. Verify terminators both ends (100 Ω / 1 µF)','Reduce devices. Add coupler/repeater. Fix terminators. Check cable impedance','IEC 61158-2 / SAES-J-003','MEDIUM'],
+['RTD temperature drifts','Moisture in head, vibration on leads, element ageing','Check 4-wire resistance. Insulation > 10 MΩ. Compare with HART PV','Replace RTD element. Re-seal head. Convert to 4-wire','IEC 60751 / SAES-J-100','LOW'],
+['Junction box terminal corrosion','H2S environment, low IP rating, zinc glands in Zone 1, seal failure','Visual inspection. Check IP vs area. Glands must be 316SS in Zone 1','Replace zinc glands with 316SS. Anti-corrosion compound. Upgrade JB to IP66/67','IEC 60529 / SAES-B-068','MEDIUM'],
+['ESD valve partial stroke test fails','Stiction > 5%, positioner drift, low air flow, valve seized','Perform 10–15% stroke test. Record time vs expected. Check air response','Lubricate packing. Calibrate positioner. Verify air volume meets actuator spec','IEC 61511-1 / SAES-J-601','HIGH'],
+['Smart positioner loses calibration','Vibration, high temperature, dirty instrument air, low supply pressure','Check ISA-7.0.01 air quality. Verify supply 3.8–7 barg. Vibration survey','Fit coalescing filter/regulator. Relocate. Update positioner firmware','ISA-7.0.01 / SAES-J-700','MEDIUM']];
+const IDX0=[['FT-1001','L-1001','Flow Transmitter – Crude Oil','PID-001','Crude Oil','Zone 1','AI','4-20mA HART','1.5','AI-MOD-01','01','01','Endress+Hauser Promag 53','0-1000','m³/h'],['PT-1002','L-1002','Pressure Transmitter','PID-001','Crude Oil','Zone 1','AI','4-20mA HART','1.5','AI-MOD-01','01','02','Rosemount 3051','0-100','barg'],['LT-1003','L-1003','Level Transmitter – Radar','PID-002','Crude Oil','Zone 1','AI','4-20mA HART','1.5','AI-MOD-01','01','03','E+H FMR57','0-5','m'],['TT-1004','L-1004','Temperature Transmitter','PID-002','Crude Oil','Zone 1','AI','4-20mA HART','1.5','AI-MOD-01','01','04','ABB TSP111','0-300','°C'],['FCV-1005','L-1005','Flow Control Valve','PID-003','Crude Oil','Zone 1','AO','4-20mA','2.5','AO-MOD-01','02','01','Emerson Fisher','0-100','% open'],['XV-1006','L-1006','Emergency Shutoff Valve','PID-003','Crude Oil','Zone 1','DO','24VDC','1.5','DO-MOD-01','03','01','Biffi OLGAS','On/Off','Binary'],['ZSC-1007','L-1006','Valve Position Switch (Closed)','PID-003','Crude Oil','Zone 1','DI','24VDC','1.5','DI-MOD-01','04','01','Namco E130','On/Off','Binary'],['AT-1009','L-1009','Gas Detector H2S','PID-004','H2S','Zone 1','AI','4-20mA','1.5','AI-MOD-01','01','05','Dräger Polytron 7000','0-100','% LEL'],['PSHH-1010','L-1002','Pressure Switch High-High','PID-001','Crude Oil','Zone 1','DI','24VDC','1.5','DI-MOD-01','04','02','Ashcroft B4-8B','0-100','barg'],['TE-1011','L-1011','Thermocouple Element','PID-005','Crude Oil','Zone 2','AI','mV (Type K)','1.5','AI-MOD-02','01','06','Pyromation K105','0-600','°C']];
+const IDXF=[['tag','Tag number'],['loop','Loop number'],['desc','Description'],['pid','P&ID ref'],['svc','Service / fluid'],['area','Area classification',O.area],['io','IO type',O.io],['sig','Signal type',O.sig],['cab','Cable size (mm²)',O.cable],['mod','PLC module'],['slot','PLC slot'],['ch','Channel'],['make','Manufacturer / model'],['rng','Range'],['unit','Units']];
+const COMP0=[['Hazardous Area Classification','IEC 60079-10 / SAES-B-068','COMPLIANT','Verified for all process areas'],['SIL Assessment Completed','IEC 61511 / SAES-J-601','IN PROGRESS','HAZOP action items pending'],['Instrument Index Approved','ISA S5.1 / SAES-J-003','COMPLIANT','Rev C issued'],['Control Valve Sizing Verified','ISA S75 / IEC 60534','COMPLIANT','All CVs sized'],['Cable Schedule Issued','SAES-P-104 / IEC 60228','NOT STARTED','TBD – detail design phase'],['Loop Diagrams Approved','ISA 5.4 / SAES-J-003','IN PROGRESS','60% complete'],['PLC I/O Count Finalized','IEC 61131-3 / ISA 5.1','COMPLIANT','20% spare maintained'],['Fire & Gas System Reviewed','NFPA 72 / SAES-B-017','NOT STARTED','Pending F&G mapping'],['Instrument Data Sheets Issued','SAES-J-200 / ISA S20','IN PROGRESS','75% complete'],['SIS Logic Diagrams Approved','IEC 61511-1 / ISA-84','NOT STARTED','Pending SIL allocation']];
+const PROJ0=[['name','Project name','YASREF Refinery – I&C Engineering'],['no','Project number','SA-PRJ-2024-0087'],['client','Client / owner','Saudi Aramco / SABIC'],['loc','Location','Yanbu Industrial City, KSA'],['phase','Engineering phase','DETAILED DESIGN',O.phase],['std','Design standard','Saudi Aramco SAES',O.std],['con','Contractor','Technip Energies / Wood Group'],['doc','Document no.','IC-ENG-TOOL-001'],['by','Prepared by','Sr. Instrumentation Engineer'],['appr','Approved by','Lead I&C Engineer'],['rev','Revision','Rev 0 – Issued for Review'],['date','Date','01-Jun-2024']];
+if(!S.idx)S.idx=IDX0.map(r=>Object.fromEntries(IDXF.map((f,i)=>[f[0],r[i]])));
+if(!S.comp)S.comp=COMP0.map(r=>({item:r[0],std:r[1],st:r[2],rem:r[3]}));
+if(!S.proj)S.proj=Object.fromEntries(PROJ0.map(p=>[p[0],p[2]]));
+if(S.spare==null)S.spare=20;
+
+const MENU=[['dash','PD','Project Dashboard','Project info & compliance tracker'],['idx','IO','Instrument Index','Tags, IO counts, spares, CSV export'],...Object.entries(TOOLS).map(([k,t])=>[k,t.n,t.t,t.d]),['comm','TS','Commissioning','Troubleshooting reference with risk filter'],['about','i','About & notes','Disclaimer and corrections vs the workbook']];
+
+/* ---------- field rendering ---------- */
+function field(id,f,val){
+ const v=val??f.d;
+ if(f.t==='s'||f.o)return `<label class="f">${esc(f.l)}<span class="w"><select data-k="${id}">${(f.o).map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select></span></label>`;
+ return `<label class="f">${esc(f.l)}<span class="w"><input data-k="${id}" ${f.t==='n'?'type="number" inputmode="decimal" step="any"':'type="text"'} value="${esc(v)}">${f.u?`<em>${esc(f.u)}</em>`:''}</span></label>`;
+}
+const msgH=m=>`<div class="msg ${m.s}">${m.sub?`<span>${esc(m.sub)}</span>`:''}${esc(m.m)}</div>`;
+
+/* ---------- views ---------- */
+function home(){
+ const io=S.idx.length,c=S.comp.filter(x=>x.st==='COMPLIANT').length;
+ $('home').innerHTML=`<div class="hero"><h2>${esc(S.proj.name||'I&C Toolkit')}</h2><p>${esc(S.proj.phase)} · ${esc(S.proj.std)} · ${esc(S.proj.loc)}</p>
+ <div class="gauges"><div class="gauge"><b>${io}</b><span>instruments</span></div><div class="gauge"><b>${c * 10}%</b><span>compliance</span></div><div class="gauge"><b>${MENU.length-3}</b><span>calculators</span></div></div></div>
+ <div class="menu">${MENU.map(m=>`<button class="tile" data-go="${m[0]}"><span class="n">${m[1]}</span><span><b>${esc(m[2])}</b><span>${esc(m[3])}</span></span></button>`).join('')}</div>
+ <p class="foot">Decision-support tool only. Designs must be reviewed and approved by a qualified I&amp;C engineer per Saudi Aramco / SABIC procedures. Inputs are saved on this device.</p>`;
+}
+function calc(k){
+ const t=TOOLS[k];S[k]=S[k]||{};
+ let h=`<div id="ro"></div>`;
+ t.secs.forEach((s,i)=>{h+=`<div class="sec"><h3>${esc(s.h)}</h3><p class="std">${esc(s.std)}</p><div class="grid">${s.in.map(f=>field(k+'.'+f.k,f,S[k][f.k])).join('')}</div><div class="res" id="r${i}"></div></div>`});
+ h+=`<div class="btns"><button class="btn d" data-reset="${k}">Reset to sample values</button></div>`;
+ $('tool').innerHTML=h;run(k);
+}
+function run(k){
+ const t=TOOLS[k];let first=null;
+ t.secs.forEach((s,i)=>{
+  const v={};s.in.forEach(f=>{const raw=S[k][f.k]??f.d;v[f.k]=f.t==='n'?parseFloat(raw):raw});
+  let o;try{o=s.out(v)}catch(e){o={msgs:[wr('Check inputs')]}}
+  let h='';
+  if(o.matrix){const ci=O.cons.indexOf(o.matrix[0]),li=O.like.indexOf(o.matrix[1]);const cell=MX[li][ci];
+   h=`<div class="mx"><div class="h"></div>${['C1','C2','C3','C4','C5'].map(x=>`<div class="h">${x}</div>`).join('')}${MX.map((row,r)=>`<div class="h">${O.like[r].slice(0,4)}</div>`+row.map((c,ci2)=>`<div class="${c}${r===li&&ci2===ci?' on':''}">${c}</div>`).join('')).join('')}</div>`+msgH({m:'Risk '+cell+' — indicative '+MXL[cell],s:cell==='L'?'ok':cell==='M'?'info':'warn',sub:o.matrix.join(' × ')});
+  }else{
+   if(o.big&&!first)first=o;
+   if(o.big&&first!==o)h+=`<div class="r"><span>${esc(o.big[0])}</span><b>${esc(o.big[1])} <small>${esc(o.big[2])}</small></b></div>`;
+   h+=(o.rows||[]).map(r=>`<div class="r"><span>${esc(r[0])}</span><b>${esc(r[1])} <small>${esc(r[2]||'')}</small></b></div>`).join('');
+   h+=(o.msgs||[]).map(msgH).join('');
+  }
+  $('r'+i).innerHTML=h;
+ });
+ const ro=$('ro');if(ro&&first){const anyWarn=first.bad||(first.msgs||[]).some(m=>m.s==='warn');
+  ro.className='readout'+(first.bad?' warn':'');ro.innerHTML=`<span>${esc(first.big[0])}</span><b>${esc(first.big[1])}</b><i>${esc([first.big[2],anyWarn?'has warnings below':'all checks OK'].filter(Boolean).join(' · '))}</i>`;}
+}
+function dash(){
+ const c=S.comp.filter(x=>x.st==='COMPLIANT').length;
+ $('tool').innerHTML=`<div class="readout${c<10?'':''}"><span>Overall compliance</span><b>${c*10}%</b><i>${c} of ${S.comp.length} items compliant</i></div>
+ <div class="sec"><h3>Project information</h3><div class="grid">${PROJ0.map(p=>field('proj.'+p[0],{l:p[1],d:p[2],o:p[3],t:p[3]?'s':'t'},S.proj[p[0]])).join('')}</div></div>
+ <div class="sec"><h3>Compliance tracker</h3>${S.comp.map((r,i)=>`<div class="sec" style="background:var(--bg)"><b>${i+1}. ${esc(r.item)}</b><p class="std" style="margin:2px 0 8px">${esc(r.std)}</p><div class="grid">${field('comp.'+i+'.st',{l:'Status',o:O.status,t:'s'},r.st)}${field('comp.'+i+'.rem',{l:'Remarks',t:'t',d:''},r.rem)}</div></div>`).join('')}</div>`;
+}
+function idx(){
+ const cnt=t=>S.idx.filter(r=>r.io===t).length,sp=x=>Math.ceil(x*S.spare/100);
+ $('tool').innerHTML=`<div class="readout"><span>Total IOs</span><b>${S.idx.length}</b><i>AI ${cnt('AI')} · AO ${cnt('AO')} · DI ${cnt('DI')} · DO ${cnt('DO')}${cnt('PI (Pulse)')?' · PI '+cnt('PI (Pulse)'):''}${cnt('FBUS')?' · FBUS '+cnt('FBUS'):''}</i></div>
+ <div class="sec"><h3>Spare IO</h3><div class="grid">${field('spare',{l:'Spare IO',d:20,u:'%',t:'n'},S.spare)}</div><div class="res">${['AI','AO','DI','DO'].map(t=>`<div class="r"><span>${t} spares needed</span><b>${sp(cnt(t))} <small>→ ${cnt(t)+sp(cnt(t))} channels</small></b></div>`).join('')}</div></div>
+ <div class="btns"><button class="btn p" data-edit="-1">Add instrument</button><button class="btn" data-csv>Export CSV</button><button class="btn d" data-reset="idx">Restore sample list</button></div>
+ <input class="f" type="search" id="q" placeholder="Search tag, service, model…" style="width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--field);padding:0 12px;margin-bottom:10px;font-size:16px;color:var(--ink)">
+ <div id="list"></div>`;
+ list();
+}
+function list(){
+ const q=($('q')?.value||'').toLowerCase();
+ $('list').innerHTML=S.idx.map((r,i)=>[r,i]).filter(([r])=>!q||Object.values(r).join(' ').toLowerCase().includes(q)).map(([r,i])=>`<details class="card"><summary><span class="tag">${esc(r.io)}</span><b>${esc(r.tag)}</b><span style="font-size:13px;color:var(--mute)">${esc(r.area)}</span></summary><div class="body"><p>${esc(r.desc)}</p>
+ <p><span>Signal · cable</span>${esc(r.sig)} · ${esc(r.cab)} mm²</p><p><span>PLC</span>${esc(r.mod)} / slot ${esc(r.slot)} / ch ${esc(r.ch)}</p><p><span>Range</span>${esc(r.rng)} ${esc(r.unit)} · ${esc(r.make)}</p><p><span>Loop · P&amp;ID · service</span>${esc(r.loop)} · ${esc(r.pid)} · ${esc(r.svc)}</p>
+ <div class="btns" style="margin:0"><button class="btn" data-edit="${i}">Edit</button><button class="btn d" data-del="${i}">Delete</button></div></div></details>`).join('')||'<p class="std">No instruments match.</p>';
+}
+function editor(i){
+ const r=i>=0?S.idx[i]:{area:'Zone 1',io:'AI',sig:'4-20mA HART',cab:'1.5'};
+ $('sheet').innerHTML=`<h3 style="margin-bottom:12px">${i>=0?'Edit '+esc(r.tag):'New instrument'}</h3><div class="grid">${IDXF.map(f=>field('ed.'+f[0],{l:f[1],o:f[2],t:f[2]?'s':'t',d:f[2]?f[2][0]:''},r[f[0]]??'')).join('')}</div>
+ <div class="btns" style="margin-top:14px"><button class="btn p" data-saveed="${i}">Save</button><button class="btn" data-close>Cancel</button></div>`;
+ $('ovl').hidden=false;
+}
+function comm(){
+ S.cf=S.cf||'ALL';
+ $('tool').innerHTML=`<div class="chips">${['ALL',...O.risk].map(x=>`<button class="chip" data-cf="${x}" aria-pressed="${S.cf===x}">${x==='ALL'?'All':x[0]+x.slice(1).toLowerCase()} (${x==='ALL'?COMM.length:COMM.filter(c=>c[5]===x).length})</button>`).join('')}</div>
+ <input type="search" id="cq" placeholder="Search symptom, cause, standard…" style="width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--field);padding:0 12px;margin-bottom:10px;font-size:16px;color:var(--ink)"><div id="clist"></div>`;
+ clist();
+}
+function clist(){
+ const q=($('cq')?.value||'').toLowerCase();
+ $('clist').innerHTML=COMM.filter(c=>(S.cf==='ALL'||c[5]===S.cf)&&(!q||c.join(' ').toLowerCase().includes(q))).map(c=>`<details class="card"><summary><span class="tag ${c[5]}">${c[5]}</span><b>${esc(c[0])}</b></summary><div class="body"><p><span>Likely causes</span>${esc(c[1])}</p><p><span>Diagnostic / test</span>${esc(c[2])}</p><p><span>Corrective action</span>${esc(c[3])}</p><p><span>Standard</span>${esc(c[4])}</p></div></details>`).join('')||'<p class="std">Nothing matches.</p>';
+}
+function about(){
+ $('tool').innerHTML=`<div class="sec"><h3>About</h3><p>App version of <b>IC Engineering Master Toolkit KSA v2.1</b>. Every calculator recalculates as you type and your inputs, project info, compliance status and instrument list are stored on this device.</p><p class="std">Standards referenced: Saudi Aramco SAES, IEC 60079, IEC 61511, ISA 5.1, API RP 505, NFPA 70/72, SABIC.</p></div>
+ <div class="sec"><h3>Corrections made vs the workbook</h3>${[
+ 'Valve Cv (Flow B and Control Valve): workbook used N1 = 0.0865 (the kPa constant) with ΔP in bar, overstating Cv about 10×. App uses N1 = 0.865 for bar.',
+ 'Flow B "Recommended Cv" multiplied ΔP by 1.25; now multiplies Cv. Cavitation check referenced a header cell; now uses the choked-flow result.',
+ 'Control valve rangeability used normal/min; now max/min as labelled.',
+ 'Electrical voltage drop doubled the already 2-wire cable resistance; fixed. IS check now also adds cable capacitance and inductance from the entered length.',
+ 'SIL: total PFDavg summed empty cells and component PFDs were divided by an extra 8760 (always reading SIL 4). App uses PFD = λT/2 with T in years and applies the voting formula to the sensor subsystem.',
+ 'Cohen-Coon Kc/Ti now follow the selected P / PI / PID type. 4-20mA fault check now uses NAMUR NE43 limits (3.8 / 20.5 mA).',
+ 'Hazardous area adds T-class and equipment-category checks against the entered marking.',
+ 'Control valve noise figure keeps the workbook heuristic and is labelled an indicator only — confirm with an IEC 60534-8-3 vendor calculation.'].map(t=>msgH(info(t))).join('<div style="height:6px"></div>')}</div>
+ <div class="sec"><h3>Disclaimer</h3><p>Engineering decision-support only. All designs must be reviewed and stamped by a chartered I&amp;C engineer per Saudi Aramco / SABIC procedures.</p></div>
+ <div class="btns"><button class="btn d" data-wipe>Clear all saved data</button></div>`;
+}
+
+/* ---------- routing ---------- */
+function show(){
+ const k=location.hash.slice(1);const m=MENU.find(x=>x[0]===k);
+ $('home').hidden=!!m;$('tool').hidden=!m;$('back').hidden=!m;
+ $('ttl').firstChild.textContent=m?m[2]:'I&C Engineering Toolkit';$('sub').textContent=m?m[3]:'KSA Oil & Gas · v2.1';
+ if(!m){home();return}
+ ({dash,idx,comm,about}[k]||(()=>calc(k)))();scrollTo(0,0);
+}
+addEventListener('hashchange',show);
+$('back').onclick=()=>{location.hash='';};
+
+document.addEventListener('input',e=>{
+ const k=e.target.dataset.k;if(!k)return;const p=k.split('.'),val=e.target.value;
+ if(p[0]==='proj'){S.proj[p[1]]=val;save();return}
+ if(p[0]==='comp'){S.comp[+p[1]][p[2]]=val;save();if(p[2]==='st'){const c=S.comp.filter(x=>x.st==='COMPLIANT').length;$('tool').querySelector('.readout b').textContent=c*10+'%';$('tool').querySelector('.readout i').textContent=c+' of '+S.comp.length+' items compliant'}return}
+ if(p[0]==='spare'){S.spare=parseFloat(val)||0;save();const pos=e.target.selectionStart;idx();const n=document.querySelector('[data-k=spare]');n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}return}
+ if(p[0]==='ed')return;
+ if(TOOLS[p[0]]){S[p[0]][p[1]]=val;save();run(p[0])}
+});
+document.addEventListener('input',e=>{if(e.target.id==='q')list();if(e.target.id==='cq')clist()});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button,[data-go]');if(!b)return;const d=b.dataset;
+ if(d.go)location.hash=d.go;
+ if(d.reset){if(d.reset==='idx')S.idx=IDX0.map(r=>Object.fromEntries(IDXF.map((f,i)=>[f[0],r[i]])));else S[d.reset]={};save();show();toast('Restored sample values')}
+ if(d.edit!=null)editor(+d.edit);
+ if(d.close!=null||e.target.id==='ovl')$('ovl').hidden=true;
+ if(d.saveed!=null){const r={};IDXF.forEach(f=>r[f[0]]=document.querySelector(`[data-k="ed.${f[0]}"]`).value.trim());if(!r.tag){toast('Tag number is required');return}
+  const i=+d.saveed;if(i>=0)S.idx[i]=r;else S.idx.push(r);save();$('ovl').hidden=true;idx();toast('Saved '+r.tag)}
+ if(d.del!=null){const r=S.idx[+d.del];if(b.dataset.armed){S.idx.splice(+d.del,1);save();idx();toast('Deleted '+r.tag)}else{b.dataset.armed=1;b.textContent='Tap again to delete'}}
+ if(d.cf){S.cf=d.cf;save();comm()}
+ if(d.csv!=null){const csv=[IDXF.map(f=>f[1]),...S.idx.map(r=>IDXF.map(f=>r[f[0]]))].map(row=>row.map(c=>/[",\n]/.test(c)?'"'+String(c).replace(/"/g,'""')+'"':c).join(',')).join('\n');
+  $('sheet').innerHTML=`<h3 style="margin-bottom:10px">Instrument index CSV</h3><textarea class="csv" readonly>${esc(csv)}</textarea><div class="btns" style="margin-top:10px"><button class="btn p" data-copy>Copy</button><button class="btn" data-close>Close</button></div>`;$('ovl').hidden=false;
+  $('sheet').querySelector('[data-copy]').onclick=()=>{const ta=$('sheet').querySelector('textarea');(navigator.clipboard?navigator.clipboard.writeText(csv):Promise.reject()).then(()=>toast('Copied — paste into Excel')).catch(()=>{ta.select();try{document.execCommand('copy');toast('Copied')}catch(x){toast('Select the text and copy')}})}}
+ if(d.wipe!=null){if(b.dataset.armed){try{localStorage.removeItem(KEY)}catch(x){}location.hash='';location.reload()}else{b.dataset.armed=1;b.textContent='Tap again to clear everything'}}
+});
+show();
+}
+</script>
+</body>
+</html>
